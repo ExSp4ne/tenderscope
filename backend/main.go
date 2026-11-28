@@ -15,6 +15,7 @@ import (
 	"tenderscope/backend/core/storage"
 	"tenderscope/backend/core/worker"
 	"tenderscope/backend/eis"
+	pdfexport "tenderscope/backend/pdf_export"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -99,6 +100,7 @@ func main() {
 	r := chi.NewRouter()
 	r.Use(cors)
 	r.Get("/api/audits/{id}", audits.Get)
+	r.Get("/api/audits/{id}/pdf", pdfexport.NewHandler(repos))
 	r.Post("/api/audits", audits.Create)
 	r.Post("/api/upload", eis.UploadHandler)
 
