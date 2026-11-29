@@ -33,8 +33,9 @@ class BatchTests(unittest.TestCase):
     @patch.object(analyzer, "query_model")
     def test_retry_skip_and_continue(self, query):
         valid = json.dumps(CARD)
-        query.side_effect = [None, "[]", "```json", valid,
-                             json.dumps({**CARD, "level": "green", "exact_quote": ""})]
+        green = json.dumps({"category": "delivery", "level": "green", "title": "",
+                            "description": "", "recommendation": "", "exact_quote": ""})
+        query.side_effect = [None, "[]", "```json", valid, green]
         with self.assertLogs(analyzer.LOGGER, level="INFO") as logs:
             cards = analyzer.analyze_chunks([{"text": ""}, CHUNK, CHUNK, CHUNK], "223-ФЗ")
         self.assertIn("отсеяно фильтром: 1", logs.output[0])
@@ -57,10 +58,11 @@ class BatchTests(unittest.TestCase):
         matches, literal = score_document([CHUNK], [{**prediction, "exact_quote": "Другая цитата"}], [CARD])
         self.assertEqual((matches, literal), (["missed"], 0))
 
-    def test_risk_card_requires_quote(self):
+    def test_risk_card_requires_nonempty_content(self):
         for level in ("yellow", "red"):
-            with self.subTest(level=level), self.assertRaisesRegex(ValueError, "Empty risk field: exact_quote"):
-                analyzer.parse_card(json.dumps({**CARD, "level": level, "exact_quote": ""}))
+            for field in ("title", "description", "recommendation", "exact_quote"):
+                with self.subTest(level=level, field=field), self.assertRaisesRegex(ValueError, f"Empty risk field: {field}"):
+                    analyzer.parse_card(json.dumps({**CARD, "level": level, field: ""}))
 
     def test_parse_card_unwraps_markdown_fence(self):
         payload = json.dumps(CARD)

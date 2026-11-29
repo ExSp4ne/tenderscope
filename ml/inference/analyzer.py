@@ -45,7 +45,7 @@ def parse_card(raw):
     for field, value in card.items():
         if not isinstance(value, str):
             raise ValueError(f"Non-string risk field: {field}")
-        if not value.strip() and not (field == "exact_quote" and card["level"] == "green"):
+        if card["level"] != "green" and not value.strip():
             raise ValueError(f"Empty risk field: {field}")
     if card["category"] not in CATEGORIES or card["level"] not in {"green", "red", "yellow"}:
         raise ValueError("Unknown category or level")
