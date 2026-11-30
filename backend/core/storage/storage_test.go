@@ -2,8 +2,11 @@ package storage
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestRepositoriesRoundTrip(t *testing.T) {
@@ -76,7 +79,7 @@ func TestCompleteAndFailStale(t *testing.T) {
 		{Category: "termination", Level: "green", Title: "c", Description: "d"},
 		{Category: "fines", Level: "red", Title: "d", Description: "d"},
 	}
-	if err := repos.Audits.Complete(ctx, audit.ID, items); err != nil {
+	if err := repos.Audits.Complete(ctx, audit.ID, items, nil); err != nil {
 		t.Fatal(err)
 	}
 	a, _ := repos.Audits.GetByID(ctx, audit.ID)
@@ -94,7 +97,7 @@ func TestCompleteAndFailStale(t *testing.T) {
 		t.Fatal(err)
 	}
 	bad := []RiskItem{{Category: "c", Level: "red", Title: "ok", Description: "d"}, {Category: "c", Level: "blue", Title: "bad", Description: "d"}}
-	if err := repos.Audits.Complete(ctx, audit2.ID, bad); err == nil {
+	if err := repos.Audits.Complete(ctx, audit2.ID, bad, nil); err == nil {
 		t.Fatal("ожидалась ошибка CHECK level")
 	}
 	if items, _ := repos.RiskItems.ListByAudit(ctx, audit2.ID); len(items) != 0 {
@@ -108,5 +111,87 @@ func TestCompleteAndFailStale(t *testing.T) {
 	}
 	if a, _ := repos.Audits.GetByID(ctx, audit.ID); a.Status != "completed" {
 		t.Fatalf("completed не должен меняться: %s", a.Status)
+	}
+}
+
+func TestListFilterAndPages(t *testing.T) {
+	db, err := Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	repos := NewSQLiteRepositories(db)
+	ctx := context.Background()
+
+	if items, err := repos.Audits.List(ctx); err != nil || items == nil || len(items) != 0 {
+		t.Fatalf("пустая история должна быть непустым срезом нулевой длины: %v %v", items, err)
+	}
+
+	mk := func(id string, created time.Time) {
+		tn := &Tender{ID: id + "-t", TenderNumber: "N" + id, Title: "T" + id, Customer: "C", Price: 10, LawType: "44-ФЗ", CreatedAt: created}
+		a := &Audit{ID: id, TenderID: tn.ID, CreatedAt: created}
+		p1 := 1
+		items := []RiskItem{
+			{Category: "payment", Level: "red", Title: "a", Description: "d", PageNumber: &p1},
+			{Category: "fines", Level: "red", Title: "b", Description: "d"},
+			{Category: "payment", Level: "green", Title: "c", Description: "d"},
+		}
+		if err := repos.Audits.CreateCompleted(ctx, tn, a, items, []Page{{Number: 1, Text: "стр1"}, {Number: 3, Text: "стр3"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mk("old", time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC))
+	mk("new", time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC))
+	// обычная проверка «сейчас» (CURRENT_TIMESTAMP) должна оказаться выше явных дат
+	tn := &Tender{ID: "live-t", Title: "live", LawType: "223-ФЗ"}
+	if err := repos.Audits.CreateWithTender(ctx, tn, &Audit{ID: "live", TenderID: tn.ID, Status: "processing"}); err != nil {
+		t.Fatal(err)
+	}
+
+	list, err := repos.Audits.List(ctx)
+	if err != nil || len(list) != 3 {
+		t.Fatalf("list: %v %+v", err, list)
+	}
+	if list[0].ID != "live" || list[1].ID != "new" || list[2].ID != "old" {
+		t.Fatalf("порядок: %s %s %s", list[0].ID, list[1].ID, list[2].ID)
+	}
+	if list[1].RedCount != 2 || list[1].GreenCount != 1 || list[1].TenderNumber != "Nnew" || list[1].Price != 10 {
+		t.Fatalf("поля: %+v", list[1])
+	}
+
+	if got, _ := repos.RiskItems.ListByAuditFiltered(ctx, "new", "red", ""); len(got) != 2 {
+		t.Fatalf("level=red: %d", len(got))
+	}
+	if got, _ := repos.RiskItems.ListByAuditFiltered(ctx, "new", "", "payment"); len(got) != 2 {
+		t.Fatalf("category=payment: %d", len(got))
+	}
+	if got, _ := repos.RiskItems.ListByAuditFiltered(ctx, "new", "red", "payment"); len(got) != 1 || got[0].Title != "a" {
+		t.Fatalf("red+payment: %+v", got)
+	}
+	if got, _ := repos.RiskItems.ListByAuditFiltered(ctx, "new", "yellow", ""); len(got) != 0 {
+		t.Fatalf("yellow: %+v", got)
+	}
+
+	p, err := repos.Pages.Get(ctx, "new", 3)
+	if err != nil || p.Text != "стр3" {
+		t.Fatalf("page: %+v %v", p, err)
+	}
+	if _, err := repos.Pages.Get(ctx, "new", 2); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("страницы 2 нет, а err=%v", err)
+	}
+	if n, max, _ := repos.Pages.Count(ctx, "new"); n != 2 || max != 3 {
+		t.Fatalf("count %d max %d", n, max)
+	}
+	// дубликат страницы откатывает всю транзакцию
+	tn2 := &Tender{ID: "dup-t", Title: "d", LawType: "44-ФЗ"}
+	err = repos.Audits.CreateCompleted(ctx, tn2, &Audit{ID: "dup", TenderID: tn2.ID}, nil, []Page{{Number: 1, Text: "a"}, {Number: 1, Text: "b"}})
+	if err == nil {
+		t.Fatal("ожидалась ошибка дубля страницы")
+	}
+	if _, err := repos.Audits.GetByID(ctx, "dup"); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("аудит не должен остаться после отката: %v", err)
 	}
 }
