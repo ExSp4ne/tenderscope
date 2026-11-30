@@ -15,6 +15,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"tenderscope/backend/core/demo"
 	"tenderscope/backend/core/storage"
 	"tenderscope/backend/core/worker"
 	"tenderscope/backend/eis"
@@ -54,8 +55,10 @@ func setup(t *testing.T) (*Audits, *fakeRunner, http.Handler, string) {
 	fr := &fakeRunner{}
 	h := NewAudits(storage.NewSQLiteRepositories(db), fr)
 	r := chi.NewRouter()
-	r.Get("/api/audits/{id}", h.Get)
+	r.Get("/api/audits", h.List)
 	r.Post("/api/audits", h.Create)
+	r.Get("/api/audits/{id}", h.Get)
+	r.Get("/api/audits/{id}/pages/{page}", h.GetPage)
 	return h, fr, r, root
 }
 
@@ -175,7 +178,10 @@ func TestSubmitFailureMarksFailed(t *testing.T) {
 }
 
 func TestGetDemoAndNotFound(t *testing.T) {
-	_, _, r, _ := setup(t)
+	h, _, r, _ := setup(t)
+	if err := demo.Seed(context.Background(), h.Repos); err != nil {
+		t.Fatal(err)
+	}
 	g := httptest.NewRecorder()
 	r.ServeHTTP(g, httptest.NewRequest(http.MethodGet, "/api/audits/demo-1", nil))
 	if g.Code != 200 || !bytes.Contains(g.Body.Bytes(), []byte(`"id":"demo-1"`)) {
