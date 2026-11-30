@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"tenderscope/backend/core/demo"
 	"tenderscope/backend/core/handlers"
 	"tenderscope/backend/core/storage"
 	"tenderscope/backend/core/worker"
@@ -80,6 +81,11 @@ func main() {
 	}
 	repos := storage.NewSQLiteRepositories(db)
 
+	// Предзагруженные демо-кейсы demo-1..3 для защиты (идемпотентно).
+	if err := demo.Seed(context.Background(), repos); err != nil {
+		log.Fatalf("seed demo: %v", err)
+	}
+
 	// Фоновые задачи не переживают перезапуск: зависшие processing переводим в failed.
 	if n, err := repos.Audits.FailStale(context.Background()); err != nil {
 		log.Printf("fail stale audits: %v", err)
@@ -99,9 +105,15 @@ func main() {
 
 	r := chi.NewRouter()
 	r.Use(cors)
+<<<<<<< HEAD
 	r.Get("/api/audits/{id}", audits.Get)
 	r.Get("/api/audits/{id}/pdf", pdfexport.NewHandler(repos))
+=======
+	r.Get("/api/audits", audits.List)
+>>>>>>> origin/dev
 	r.Post("/api/audits", audits.Create)
+	r.Get("/api/audits/{id}", audits.Get)
+	r.Get("/api/audits/{id}/pages/{page}", audits.GetPage)
 	r.Post("/api/upload", eis.UploadHandler)
 
 	srv := &http.Server{Addr: "localhost:8080", Handler: r, ReadHeaderTimeout: 10 * time.Second}

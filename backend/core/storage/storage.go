@@ -41,6 +41,13 @@ CREATE TABLE IF NOT EXISTS risk_items (
     page_number     INTEGER,
     clause_number   TEXT
 );
+
+CREATE TABLE IF NOT EXISTS audit_pages (
+    audit_id     TEXT NOT NULL REFERENCES audits(id),
+    page_number  INTEGER NOT NULL,
+    text         TEXT NOT NULL,
+    PRIMARY KEY (audit_id, page_number)
+);
 `
 
 func Open(path string) (*sql.DB, error) {
