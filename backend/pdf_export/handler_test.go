@@ -98,3 +98,36 @@ func TestHandler_NotCompleted(t *testing.T) {
 		t.Fatalf("want 409, got %d", rec.Code)
 	}
 }
+
+func TestClauseLabel(t *testing.T) {
+	cases := map[string]string{
+		"":          "",
+		"  ":        "",
+		"4.3":       "п. 4.3",
+		"п. 4.3":    "п. 4.3",
+		"п.4.3":     "п.4.3",
+		"П. 4.3":    "П. 4.3",
+		"пункт 4.3": "пункт 4.3",
+	}
+	for in, want := range cases {
+		if got := clauseLabel(in); got != want {
+			t.Errorf("clauseLabel(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestCategoryLabel(t *testing.T) {
+	cases := map[string]string{
+		"payment":     "Финансы и оплата",
+		"fines":       "Штрафы и пени",
+		"licenses":    "Скрытые требования",
+		"delivery":    "Сроки и приемка",
+		"termination": "Расторжение и гарантии",
+		"unknown_x":   "unknown_x",
+	}
+	for in, want := range cases {
+		if got := categoryLabel(in); got != want {
+			t.Errorf("categoryLabel(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

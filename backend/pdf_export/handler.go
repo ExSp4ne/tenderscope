@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -22,15 +23,19 @@ const DemoAuditID = "demo-1"
 var unsafeFilename = regexp.MustCompile(`[^A-Za-z0-9_.-]`)
 
 // categoryLabels — человекочитаемые названия категорий (5 категорий из ТЗ).
-// Неизвестный код выводится как есть, чтобы отчёт не терял данные.
+// Основные коды совпадают с ml/inference/analyzer.py и контрактом:
+// payment, fines, licenses, delivery, termination. Остальные ключи — запасные
+// синонимы. Неизвестный код выводится как есть, чтобы отчёт не терял данные.
 var categoryLabels = map[string]string{
 	"payment":      "Финансы и оплата",
+	"fines":        "Штрафы и пени",
+	"licenses":     "Скрытые требования",
+	"delivery":     "Сроки и приемка",
+	"termination":  "Расторжение и гарантии",
 	"penalty":      "Штрафы и пени",
 	"penalties":    "Штрафы и пени",
 	"requirements": "Скрытые требования",
 	"hidden":       "Скрытые требования",
-	"delivery":     "Сроки и приемка",
-	"termination":  "Расторжение и гарантии",
 }
 
 func categoryLabel(code string) string {
@@ -76,9 +81,17 @@ func reportFromStorage(a *storage.Audit, t *storage.Tender, items []storage.Risk
 	return rep
 }
 
+// clauseLabel добавляет префикс «п. », если парсер/БД вернули просто номер ("4.3").
+// Если префикс уже есть ("п. 4.3", "п.4.3", "пункт 4.3"), строка остаётся как есть,
+// чтобы не получилось «п. п. 4.3».
 func clauseLabel(n string) string {
+	n = strings.TrimSpace(n)
 	if n == "" {
 		return ""
+	}
+	low := strings.ToLower(n)
+	if strings.HasPrefix(low, "п.") || strings.HasPrefix(low, "п ") || strings.HasPrefix(low, "пункт") {
+		return n
 	}
 	return "п. " + n
 }
