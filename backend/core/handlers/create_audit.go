@@ -1,14 +1,17 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"tenderscope/backend/core/storage"
 	"tenderscope/backend/eis"
@@ -49,10 +52,12 @@ func (h *Audits) Create(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "неверный номер закупки: нужно 19 цифр (44-ФЗ) или 11 цифр (223-ФЗ)"})
 			return
 		}
-		path, meta, err := h.Download(req.TenderNumber)
+		path, meta, status, err := h.downloadWithTimeout(r.Context(), req.TenderNumber)
 		if err != nil {
 			log.Printf("download tender %s: %v", req.TenderNumber, err)
-			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			if status != 0 { // 0 — клиент сам оборвал запрос, отвечать некому
+				writeJSON(w, status, map[string]string{"error": err.Error()})
+			}
 			return
 		}
 		filePath = path
@@ -96,6 +101,61 @@ func (h *Audits) Create(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Location", "/api/audits/"+audit.ID)
 	writeJSON(w, http.StatusAccepted, map[string]string{"id": audit.ID, "status": "processing"})
+}
+
+type downloadResult struct {
+	path string
+	meta eis.TenderMeta
+	err  error
+}
+
+// downloadWithTimeout вызывает eis.DownloadTenderFiles, но не ждёт его дольше DownloadTimeout:
+// медленный ЕИС не должен подвешивать POST /api/audits. Сама загрузка прервать нельзя, поэтому она
+// дорабатывает в фоне (файлы уберёт автоочистка tmp), а число таких загрузок ограничено семафором.
+// Возвращает HTTP-статус для ответа клиенту при ошибке.
+func (h *Audits) downloadWithTimeout(ctx context.Context, tenderNumber string) (string, eis.TenderMeta, int, error) {
+	timeout := h.DownloadTimeout
+	if timeout <= 0 {
+		timeout = DefaultDownloadTimeout
+	}
+	if h.downloads != nil {
+		select {
+		case h.downloads <- struct{}{}:
+		default:
+			return "", eis.TenderMeta{}, http.StatusServiceUnavailable,
+				errors.New("слишком много одновременных загрузок из ЕИС, повторите запрос через минуту")
+		}
+	}
+	done := make(chan downloadResult, 1) // буфер: горутина не зависнет, если мы уже ушли по таймауту
+	go func() {
+		defer func() {
+			if h.downloads != nil {
+				<-h.downloads
+			}
+		}()
+		defer func() {
+			if p := recover(); p != nil {
+				done <- downloadResult{err: fmt.Errorf("внутренняя ошибка загрузки: %v", p)}
+			}
+		}()
+		path, meta, err := h.Download(tenderNumber)
+		done <- downloadResult{path, meta, err}
+	}()
+
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case res := <-done:
+		if res.err != nil {
+			return "", eis.TenderMeta{}, http.StatusBadGateway, res.err
+		}
+		return res.path, res.meta, 0, nil
+	case <-timer.C:
+		return "", eis.TenderMeta{}, http.StatusGatewayTimeout,
+			fmt.Errorf("ЕИС не ответил за %d сек. Повторите попытку позже или загрузите файл контракта вручную", int(timeout.Seconds()))
+	case <-ctx.Done():
+		return "", eis.TenderMeta{}, 0, ctx.Err()
+	}
 }
 
 // resolveUploadedFile разрешает только существующие .pdf/.docx внутри папок загрузок и скачанных

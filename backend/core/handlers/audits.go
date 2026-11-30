@@ -7,6 +7,8 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -45,56 +47,42 @@ type auditResponse struct {
 	Risks        []riskItem `json:"risks"`
 }
 
-var demoAudit = auditResponse{
-	ID:           "demo-1",
-	TenderNumber: "0373200009324000123",
-	Title:        "Поставка компьютерного оборудования",
-	Customer:     `ГБУ "Гормост"`,
-	Price:        14500000,
-	LawType:      "44-ФЗ",
-	Status:       "completed",
-	Summary: summary{
-		RedCount:    1,
-		YellowCount: 1,
-		GreenCount:  1,
-		Verdict:     "Высокий риск: обнаружены кабальные условия",
-	},
-	Risks: []riskItem{
-		{
-			ID:             "r-1",
-			Category:       "payment",
-			Level:          "red",
-			Title:          "Отсрочка оплаты 60 рабочих дней",
-			Description:    "Срок оплаты превышает законные 7 рабочих дней по 44-ФЗ, что ведет к кассовому разрыву.",
-			Recommendation: "Подать запрос на разъяснение положений документации.",
-			Quote:          "Оплата производится в течение 60 рабочих дней с даты подписания акта.",
-			PageNumber:     18,
-			ClauseNumber:   "4.3",
-		},
-		{
-			ID:             "r-2",
-			Category:       "delivery",
-			Level:          "yellow",
-			Title:          "Срок приемки заказчиком — 30 рабочих дней",
-			Description:    "Длительный срок приёмки увеличивает период оборота средств. Задержка подписания акта откладывает момент начала отсчёта оплаты.",
-			Recommendation: "Зафиксировать промежуточные этапы приёмки или подать запрос на сокращение срока экспертизы.",
-			Quote:          "Заказчик рассматривает результаты в течение 30 рабочих дней.",
-			PageNumber:     25,
-			ClauseNumber:   "6.2",
-		},
-		{
-			ID:             "r-3",
-			Category:       "termination",
-			Level:          "green",
-			Title:          "Условия расторжения соответствуют ст. 95 44-ФЗ",
-			Description:    "Пункт предусматривает стандартный порядок расторжения по закону. Дополнительных рисков внесудебного отказа без оснований не выявлено.",
-			Recommendation: "Дополнительных действий не требуется.",
-			Quote:          "Расторжение контракта допускается по основаниям, предусмотренным ст. 95 44-ФЗ.",
-			PageNumber:     34,
-			ClauseNumber:   "10.1",
-		},
-	},
+// auditListItem — строка истории проверок (GET /api/audits).
+type auditListItem struct {
+	ID           string  `json:"id"`
+	TenderNumber string  `json:"tenderNumber"`
+	Title        string  `json:"title"`
+	Customer     string  `json:"customer"`
+	Price        float64 `json:"price"`
+	LawType      string  `json:"lawType"`
+	Status       string  `json:"status"`
+	RedCount     int     `json:"redCount"`
+	YellowCount  int     `json:"yellowCount"`
+	GreenCount   int     `json:"greenCount"`
+	CreatedAt    string  `json:"createdAt"`
 }
+
+// pageRisk — риск, цитата которого находится на странице (для подсветки на фронте).
+type pageRisk struct {
+	ID           string `json:"id"`
+	Level        string `json:"level"`
+	Quote        string `json:"quote"`
+	ClauseNumber string `json:"clauseNumber"`
+}
+
+type pageResponse struct {
+	AuditID    string     `json:"auditId"`
+	Page       int        `json:"page"`
+	TotalPages int        `json:"totalPages"`
+	Text       string     `json:"text"`
+	Risks      []pageRisk `json:"risks"`
+}
+
+// Допустимые значения фильтров GET /api/audits/{id}.
+var (
+	validLevels     = map[string]bool{"red": true, "yellow": true, "green": true}
+	validCategories = map[string]bool{"payment": true, "fines": true, "licenses": true, "delivery": true, "termination": true}
+)
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	var buf bytes.Buffer
@@ -112,51 +100,99 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	}
 }
 
+func writeError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]string{"error": msg})
+}
+
 // Submitter ставит проверку в очередь фонового воркера (реализует worker.Runner).
 type Submitter interface {
 	Submit(auditID, filePath, lawType string) error
 }
 
-// Audits — хендлеры /api/audits. Download подменяется в тестах.
+const (
+	// DefaultDownloadTimeout — сколько POST /api/audits ждёт ответа ЕИС.
+	DefaultDownloadTimeout = 15 * time.Second
+	// maxParallelDownloads ограничивает число одновременных (в т.ч. «зависших» после таймаута) загрузок.
+	maxParallelDownloads = 4
+)
+
+// Audits — хендлеры /api/audits. Download и DownloadTimeout подменяются в тестах.
 type Audits struct {
-	Repos    *storage.Repositories
-	Runner   Submitter
-	Download func(tenderNumber string) (filePath string, meta eis.TenderMeta, err error)
+	Repos           *storage.Repositories
+	Runner          Submitter
+	Download        func(tenderNumber string) (filePath string, meta eis.TenderMeta, err error)
+	DownloadTimeout time.Duration
+
+	downloads chan struct{} // семафор параллельных загрузок из ЕИС
 }
 
 // NewAudits создаёт хендлеры с боевой загрузкой из ЕИС.
 func NewAudits(repos *storage.Repositories, runner Submitter) *Audits {
-	return &Audits{Repos: repos, Runner: runner, Download: eis.DownloadTenderFiles}
+	return &Audits{
+		Repos:           repos,
+		Runner:          runner,
+		Download:        eis.DownloadTenderFiles,
+		DownloadTimeout: DefaultDownloadTimeout,
+		downloads:       make(chan struct{}, maxParallelDownloads),
+	}
 }
 
-// Get — GET /api/audits/{id}: demo-1 отдаётся моком, остальные — из БД.
-func (h *Audits) Get(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	if id == "demo-1" {
-		writeJSON(w, http.StatusOK, demoAudit)
+// List — GET /api/audits: история проверок от новых к старым.
+func (h *Audits) List(w http.ResponseWriter, r *http.Request) {
+	items, err := h.Repos.Audits.List(r.Context())
+	if err != nil {
+		log.Printf("list audits: %v", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
+	out := make([]auditListItem, 0, len(items))
+	for _, it := range items {
+		out = append(out, auditListItem{
+			ID: it.ID, TenderNumber: it.TenderNumber, Title: it.Title, Customer: it.Customer,
+			Price: it.Price, LawType: it.LawType, Status: it.Status,
+			RedCount: it.RedCount, YellowCount: it.YellowCount, GreenCount: it.GreenCount,
+			CreatedAt: it.CreatedAt.UTC().Format(time.RFC3339),
+		})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// Get — GET /api/audits/{id}[?level=red|yellow|green][&category=payment|fines|licenses|delivery|termination].
+// Фильтры сужают только список risks; summary всегда считается по всей проверке.
+func (h *Audits) Get(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	level := r.URL.Query().Get("level")
+	category := r.URL.Query().Get("category")
+	if level != "" && !validLevels[level] {
+		writeError(w, http.StatusBadRequest, "level должен быть red, yellow или green")
+		return
+	}
+	if category != "" && !validCategories[category] {
+		writeError(w, http.StatusBadRequest, "category должен быть payment, fines, licenses, delivery или termination")
+		return
+	}
+
 	ctx := r.Context()
 	audit, err := h.Repos.Audits.GetByID(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "audit not found"})
+		writeError(w, http.StatusNotFound, "audit not found")
 		return
 	}
 	if err != nil {
 		log.Printf("get audit %s: %v", id, err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
 	tender, err := h.Repos.Tenders.GetByID(ctx, audit.TenderID)
 	if err != nil {
 		log.Printf("get tender %s for audit %s: %v", audit.TenderID, id, err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
-	items, err := h.Repos.RiskItems.ListByAudit(ctx, id)
+	items, err := h.Repos.RiskItems.ListByAuditFiltered(ctx, id, level, category)
 	if err != nil {
 		log.Printf("list risks for audit %s: %v", id, err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
 
@@ -196,6 +232,62 @@ func (h *Audits) Get(w http.ResponseWriter, r *http.Request) {
 		},
 		Risks: risks,
 	})
+}
+
+// GetPage — GET /api/audits/{id}/pages/{page}: текст страницы и риски, цитаты которых на ней.
+func (h *Audits) GetPage(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	n, err := strconv.Atoi(chi.URLParam(r, "page"))
+	if err != nil || n < 1 {
+		writeError(w, http.StatusBadRequest, "номер страницы должен быть целым числом от 1")
+		return
+	}
+	ctx := r.Context()
+	if _, err := h.Repos.Audits.GetByID(ctx, id); errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "audit not found")
+		return
+	} else if err != nil {
+		log.Printf("get audit %s: %v", id, err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	page, err := h.Repos.Pages.Get(ctx, id, n)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "page not found")
+		return
+	}
+	if err != nil {
+		log.Printf("get page %d of audit %s: %v", n, id, err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	_, total, err := h.Repos.Pages.Count(ctx, id)
+	if err != nil {
+		log.Printf("count pages of audit %s: %v", id, err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	items, err := h.Repos.RiskItems.ListByAudit(ctx, id)
+	if err != nil {
+		log.Printf("list risks for audit %s: %v", id, err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	risks := make([]pageRisk, 0)
+	for _, it := range items {
+		if it.PageNumber == nil || *it.PageNumber != n {
+			continue
+		}
+		pr := pageRisk{ID: it.ID, Level: it.Level}
+		if it.Quote != nil {
+			pr.Quote = *it.Quote
+		}
+		if it.ClauseNumber != nil {
+			pr.ClauseNumber = *it.ClauseNumber
+		}
+		risks = append(risks, pr)
+	}
+	writeJSON(w, http.StatusOK, pageResponse{AuditID: id, Page: n, TotalPages: total, Text: page.Text, Risks: risks})
 }
 
 func verdict(a *storage.Audit) string {
