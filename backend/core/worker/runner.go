@@ -102,7 +102,7 @@ func (r *Runner) run(auditID, filePath, lawType string) {
 		return
 	}
 
-	items, err := r.analyze(auditID, filePath, lawType)
+	items, pages, err := r.analyze(auditID, filePath, lawType)
 	if err != nil {
 		log.Printf("audit %s: failed: %v", auditID, err)
 		r.fail(auditID)
@@ -112,18 +112,18 @@ func (r *Runner) run(auditID, filePath, lawType string) {
 	// Контекст сохранения независим от r.ctx: результат, который уже получен, не теряем при остановке.
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	if err := r.repos.Audits.Complete(ctx, auditID, items); err != nil {
+	if err := r.repos.Audits.Complete(ctx, auditID, items, pages); err != nil {
 		log.Printf("audit %s: save result: %v", auditID, err)
 		r.fail(auditID)
 		return
 	}
-	log.Printf("audit %s: completed, risks: %d", auditID, len(items))
+	log.Printf("audit %s: completed, risks: %d, pages: %d", auditID, len(items), len(pages))
 }
 
-func (r *Runner) analyze(auditID, filePath, lawType string) ([]storage.RiskItem, error) {
+func (r *Runner) analyze(auditID, filePath, lawType string) ([]storage.RiskItem, []storage.Page, error) {
 	dir := filepath.Join(eis.TmpDir(), "audits", auditID)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, fmt.Errorf("create tmp dir: %w", err)
+		return nil, nil, fmt.Errorf("create tmp dir: %w", err)
 	}
 	defer os.RemoveAll(dir)
 	outPath := filepath.Join(dir, "tmp_result.json")
@@ -132,9 +132,9 @@ func (r *Runner) analyze(auditID, filePath, lawType string) ([]storage.RiskItem,
 	defer cancel()
 	if err := r.exec(ctx, filePath, lawType, outPath); err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return nil, fmt.Errorf("таймаут %s: %w", AnalysisTimeout, err)
+			return nil, nil, fmt.Errorf("таймаут %s: %w", AnalysisTimeout, err)
 		}
-		return nil, err
+		return nil, nil, err
 	}
 	return parseResult(outPath)
 }
@@ -231,38 +231,52 @@ type rawRisk struct {
 	ClauseNumSnk   string `json:"clause_number"`
 }
 
-// parseResult читает tmp_result.json: {"risks": [...]} или просто [...].
-func parseResult(path string) ([]storage.RiskItem, error) {
+// rawPage — страница документа из результата анализатора: {"page": 1, "text": "..."}.
+type rawPage struct {
+	Page       int    `json:"page"`
+	PageNumber int    `json:"pageNumber"`
+	Text       string `json:"text"`
+}
+
+// maxPageChars ограничивает размер текста одной страницы, чтобы битый результат не раздувал БД.
+const maxPageChars = 200_000
+
+// parseResult читает tmp_result.json: {"risks": [...], "pages": [...]} или просто [...].
+// Поле pages необязательное: без него подсветка цитаты на странице недоступна.
+func parseResult(path string) ([]storage.RiskItem, []storage.Page, error) {
 	st, err := os.Stat(path)
 	if err != nil {
-		return nil, fmt.Errorf("анализатор не создал файл результата: %w", err)
+		return nil, nil, fmt.Errorf("анализатор не создал файл результата: %w", err)
 	}
 	if st.Size() > maxResultSize {
-		return nil, fmt.Errorf("файл результата слишком большой (%d байт)", st.Size())
+		return nil, nil, fmt.Errorf("файл результата слишком большой (%d байт)", st.Size())
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	var raws []rawRisk
+	var rawPages []rawPage
 	trimmed := strings.TrimSpace(string(data))
 	if strings.HasPrefix(trimmed, "[") {
 		err = json.Unmarshal(data, &raws)
 	} else {
 		var doc struct {
 			Risks *[]rawRisk `json:"risks"`
+			Pages []rawPage  `json:"pages"`
 		}
 		err = json.Unmarshal(data, &doc)
 		if err == nil {
 			if doc.Risks == nil {
-				return nil, errors.New(`в результате нет поля "risks"`)
+				return nil, nil, errors.New(`в результате нет поля "risks"`)
 			}
 			raws = *doc.Risks
+			rawPages = doc.Pages
 		}
 	}
 	if err != nil {
-		return nil, fmt.Errorf("некорректный JSON результата: %w", err)
+		return nil, nil, fmt.Errorf("некорректный JSON результата: %w", err)
 	}
 
 	items := make([]storage.RiskItem, 0, len(raws))
@@ -270,10 +284,10 @@ func parseResult(path string) ([]storage.RiskItem, error) {
 		switch rr.Level {
 		case "red", "yellow", "green":
 		default:
-			return nil, fmt.Errorf("риск #%d: level %q (нужно red/yellow/green)", i+1, rr.Level)
+			return nil, nil, fmt.Errorf("риск #%d: level %q (нужно red/yellow/green)", i+1, rr.Level)
 		}
 		if strings.TrimSpace(rr.Category) == "" || strings.TrimSpace(rr.Title) == "" || strings.TrimSpace(rr.Description) == "" {
-			return nil, fmt.Errorf("риск #%d: category, title и description обязательны", i+1)
+			return nil, nil, fmt.Errorf("риск #%d: category, title и description обязательны", i+1)
 		}
 		it := storage.RiskItem{
 			ID: storage.NewID(), Category: rr.Category, Level: rr.Level,
@@ -294,7 +308,33 @@ func parseResult(path string) ([]storage.RiskItem, error) {
 		}
 		items = append(items, it)
 	}
-	return items, nil
+
+	pages, err := convertPages(rawPages)
+	if err != nil {
+		return nil, nil, err
+	}
+	return items, pages, nil
+}
+
+func convertPages(raws []rawPage) ([]storage.Page, error) {
+	pages := make([]storage.Page, 0, len(raws))
+	seen := make(map[int]bool, len(raws))
+	for i, rp := range raws {
+		n := firstNonZero(rp.Page, rp.PageNumber)
+		if n <= 0 {
+			return nil, fmt.Errorf("страница #%d: номер должен быть > 0", i+1)
+		}
+		if seen[n] {
+			return nil, fmt.Errorf("страница %d указана дважды", n)
+		}
+		seen[n] = true
+		text := rp.Text
+		if r := []rune(text); len(r) > maxPageChars {
+			text = string(r[:maxPageChars])
+		}
+		pages = append(pages, storage.Page{Number: n, Text: text})
+	}
+	return pages, nil
 }
 
 func firstNonEmpty(a, b string) string {

@@ -105,6 +105,8 @@ def run_pipeline(
         "status": "completed",
         "summary": build_summary(verified_risks),
         "risks": verified_risks,
+        # Текст страниц нужен фронту для подсветки цитаты (GET /api/audits/:id/pages/:page)
+        "pages": [{"page": p["page"], "text": p["text"]} for p in pages],
     }
 
 

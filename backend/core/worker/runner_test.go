@@ -230,10 +230,53 @@ func TestParseResultShapes(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "r.json")
 	os.WriteFile(p, []byte(`[{"category":"payment","level":"red","title":"t","description":"d"}]`), 0o644)
-	if items, err := parseResult(p); err != nil || len(items) != 1 {
+	if items, _, err := parseResult(p); err != nil || len(items) != 1 {
 		t.Fatalf("массив: %v %v", items, err)
 	}
-	if _, err := parseResult(filepath.Join(dir, "nope.json")); err == nil || !strings.Contains(err.Error(), "не создал") {
+	if _, _, err := parseResult(filepath.Join(dir, "nope.json")); err == nil || !strings.Contains(err.Error(), "не создал") {
 		t.Fatalf("ожидалась ошибка про отсутствие файла: %v", err)
+	}
+}
+
+func TestRunnerSavesPages(t *testing.T) {
+	t.Setenv("TENDERSCOPE_TMP_DIR", t.TempDir())
+	repos := newRepos(t)
+	r := New(repos)
+	r.exec = func(_ context.Context, _, _, out string) error {
+		return os.WriteFile(out, []byte(`{"risks":[{"category":"payment","level":"red","title":"t","description":"d","pageNumber":2}],
+			"pages":[{"page":1,"text":"первая"},{"page":2,"text":"вторая"}]}`), 0o644)
+	}
+	id := newAudit(t, repos)
+	r.Submit(id, "f.pdf", "44-ФЗ")
+	if a := waitStatus(t, repos, id); a.Status != "completed" {
+		t.Fatalf("%+v", a)
+	}
+	p, err := repos.Pages.Get(context.Background(), id, 2)
+	if err != nil || p.Text != "вторая" {
+		t.Fatalf("page: %+v %v", p, err)
+	}
+	if n, max, _ := repos.Pages.Count(context.Background(), id); n != 2 || max != 2 {
+		t.Fatalf("count %d %d", n, max)
+	}
+	r.Shutdown(context.Background())
+}
+
+func TestParseResultBadPages(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"нулевой номер": `{"risks":[],"pages":[{"page":0,"text":"x"}]}`,
+		"дубль":         `{"risks":[],"pages":[{"page":1,"text":"a"},{"pageNumber":1,"text":"b"}]}`,
+	} {
+		p := filepath.Join(dir, "r.json")
+		os.WriteFile(p, []byte(body), 0o644)
+		if _, _, err := parseResult(p); err == nil {
+			t.Errorf("%s: ожидалась ошибка", name)
+		}
+	}
+	// без pages — допустимо
+	p := filepath.Join(dir, "ok.json")
+	os.WriteFile(p, []byte(`{"risks":[]}`), 0o644)
+	if _, pages, err := parseResult(p); err != nil || len(pages) != 0 {
+		t.Fatalf("%v %v", pages, err)
 	}
 }
