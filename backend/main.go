@@ -16,6 +16,7 @@ import (
 	"tenderscope/backend/core/storage"
 	"tenderscope/backend/core/worker"
 	"tenderscope/backend/eis"
+	pdfexport "tenderscope/backend/pdf_export"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -107,6 +108,7 @@ func main() {
 	r.Get("/api/audits", audits.List)
 	r.Post("/api/audits", audits.Create)
 	r.Get("/api/audits/{id}", audits.Get)
+	r.Get("/api/audits/{id}/pdf", pdfexport.NewHandler(repos))
 	r.Get("/api/audits/{id}/pages/{page}", audits.GetPage)
 	r.Post("/api/upload", eis.UploadHandler)
 

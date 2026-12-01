@@ -165,3 +165,13 @@
 | `demo-3` | `44-ФЗ` | Безопасный контракт, только зелёная зона | 0 / 0 / 5 |
 
 Идентификаторы рисков демо-кейсов имеют вид `demo-<N>-r<K>`. Даты создания (26–28 ноября 2026) раньше любых новых проверок, поэтому в истории они идут последними.
+
+---
+
+## 7. Внешний API: Выгрузка отчёта в PDF (Go -> React)
+Эндпоинт: `GET /api/audits/:id/pdf`
+
+Возвращает печатный A4-отчёт по завершённой проверке (включая `demo-1..3`).
+* `200 OK`: бинарный PDF, заголовки `Content-Type: application/pdf` и `Content-Disposition: attachment; filename="tenderscope_<id>.pdf"`.
+* `404 Not Found`: `{"error": "audit not found"}` — проверки с таким id нет.
+* `409 Conflict`: `{"error": "audit is not completed: <status>"}` — проверка ещё выполняется (`processing`) или завершилась с ошибкой (`failed`).
