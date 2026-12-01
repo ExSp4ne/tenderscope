@@ -17,8 +17,7 @@ import (
 	"tenderscope/backend/core/storage"
 )
 
-// DemoAuditID — идентификатор демо-аудита, который отдаётся без обращения к БД.
-const DemoAuditID = "demo-1"
+
 
 var unsafeFilename = regexp.MustCompile(`[^A-Za-z0-9_.-]`)
 
@@ -106,9 +105,7 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 
 // loadReport возвращает отчёт по id. sql.ErrNoRows означает «аудита нет».
 func loadReport(ctx context.Context, repos *storage.Repositories, id string) (Report, string, error) {
-	if id == DemoAuditID {
-		return demoReport(), "completed", nil
-	}
+
 	a, err := repos.Audits.GetByID(ctx, id)
 	if err != nil {
 		return Report{}, "", err

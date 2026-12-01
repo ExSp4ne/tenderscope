@@ -105,14 +105,10 @@ func main() {
 
 	r := chi.NewRouter()
 	r.Use(cors)
-<<<<<<< HEAD
-	r.Get("/api/audits/{id}", audits.Get)
-	r.Get("/api/audits/{id}/pdf", pdfexport.NewHandler(repos))
-=======
 	r.Get("/api/audits", audits.List)
->>>>>>> origin/dev
 	r.Post("/api/audits", audits.Create)
 	r.Get("/api/audits/{id}", audits.Get)
+	r.Get("/api/audits/{id}/pdf", pdfexport.NewHandler(repos))
 	r.Get("/api/audits/{id}/pages/{page}", audits.GetPage)
 	r.Post("/api/upload", eis.UploadHandler)
 

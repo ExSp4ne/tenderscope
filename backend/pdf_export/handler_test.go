@@ -48,8 +48,9 @@ func newRouter() http.Handler {
 	repos := &storage.Repositories{
 		Tenders: fakeTenders{},
 		Audits: fakeAudits{m: map[string]*storage.Audit{
-			"done": {ID: "done", TenderID: "t1", Status: "completed", CreatedAt: time.Now()},
-			"busy": {ID: "busy", TenderID: "t1", Status: "processing"},
+			"demo-1": {ID: "demo-1", TenderID: "t1", Status: "completed", CreatedAt: time.Now()},
+			"done":   {ID: "done", TenderID: "t1", Status: "completed", CreatedAt: time.Now()},
+			"busy":   {ID: "busy", TenderID: "t1", Status: "processing"},
 		}},
 		RiskItems: fakeRisks{},
 	}

@@ -70,7 +70,7 @@ const (
 
 	bodyLine     = 5.0 // межстрочный интервал основного текста, мм
 	tableLine    = 4.2 // межстрочный интервал в таблице рисков, мм
-	maxCellRunes = 1200
+	maxCellRunes = 650
 )
 
 type rgb struct{ r, g, b int }
@@ -480,7 +480,8 @@ func drawRisks(pdf *fpdf.Fpdf, risks []Risk) {
 		}
 		h := float64(maxLines)*tableLine + 2*pad
 
-		if pdf.GetY()+h > pageH-marginBottom {
+		// Переносим на новую страницу, только если на текущей уже есть контент ниже шапки таблицы.
+		if pdf.GetY()+h > pageH-marginBottom && pdf.GetY() > marginTop+12 {
 			pdf.AddPage()
 			drawTableHeader(pdf)
 		}
