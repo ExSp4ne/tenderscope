@@ -1,5 +1,5 @@
-import type {ChangeEvent, DragEvent, SubmitEvent} from "react"
-import {useState} from "react"
+import type { ChangeEvent, DragEvent, SubmitEvent } from "react"
+import { useEffect, useRef, useState } from "react"
 import {
   ArrowRight,
   CloudUpload,
@@ -9,20 +9,28 @@ import {
   ScanSearch,
   ShieldCheck,
   Sparkles,
+  Upload,
   X,
 } from "lucide-react"
-import auditMockJson from "../mocks/audit_mock.json"
-import type {LawType} from "../api/audits"
-import {startAuditByFile, startAuditByNumber, uploadContract} from "../api/audits"
-import type {AuditResult} from "../types/audit"
-
-const auditMock = auditMockJson as unknown as AuditResult
+import type { LawType } from "../api/audits"
+import { startAuditByFile, startAuditByNumber, uploadContract } from "../api/audits"
+import HistoryList from "./HistoryList"
+import { DEMO_AUDITS } from "../mocks/demos"
+import type { AuditResult, RiskLevel } from "../types/audit"
 
 const ALLOWED_EXTENSIONS = [".pdf", ".docx"]
 const LAW_TYPES: LawType[] = ["44-ФЗ", "223-ФЗ"]
 
+const DEMO_ACCENT: Record<RiskLevel, string> = {
+  red: "border-red-200 bg-red-50/70 text-red-700 hover:border-red-300 hover:bg-red-100/70",
+  yellow:
+    "border-amber-200 bg-amber-50/70 text-amber-700 hover:border-amber-300 hover:bg-amber-100/70",
+  green:
+    "border-emerald-200 bg-emerald-50/70 text-emerald-700 hover:border-emerald-300 hover:bg-emerald-100/70",
+}
+
 interface StartScreenProps {
-  onDemo: (result: AuditResult) => void
+  onResult: (result: AuditResult) => void
   onAudit: (id: string) => void
 }
 
@@ -36,7 +44,7 @@ const FEATURES = [
   { Icon: ScanSearch, text: "Светофор рисков за секунды" },
 ]
 
-export default function StartScreen({ onDemo, onAudit }: StartScreenProps) {
+export default function StartScreen({ onResult, onAudit }: StartScreenProps) {
   const [tenderNumber, setTenderNumber] = useState("")
   const [touched, setTouched] = useState(false)
   const [file, setFile] = useState<File | null>(null)
@@ -45,33 +53,59 @@ export default function StartScreen({ onDemo, onAudit }: StartScreenProps) {
   const [lawType, setLawType] = useState<LawType>("44-ФЗ")
   const [busy, setBusy] = useState<"number" | "file" | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [eisUnavailable, setEisUnavailable] = useState(false)
+  const [highlightDrop, setHighlightDrop] = useState(false)
+
+  const dropzoneRef = useRef<HTMLLabelElement>(null)
+  const highlightTimer = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimer.current !== null) window.clearTimeout(highlightTimer.current)
+    }
+  }, [])
 
   const isValid = /^\d{11}$|^\d{19}$/.test(tenderNumber)
 
   const handleNumberChange = (e: ChangeEvent<HTMLInputElement>) => {
     setTenderNumber(e.target.value.replace(/\D/g, "").slice(0, 19))
+    setEisUnavailable(false)
   }
 
-  const handleSubmit = async (e: SubmitEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    setTouched(true)
+  const runNumberAudit = async () => {
     if (!isValid || busy) return
     setBusy("number")
     setError(null)
+    setEisUnavailable(false)
     try {
       const { id } = await startAuditByNumber(tenderNumber)
       onAudit(id)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Не удалось запустить проверку.")
+      setEisUnavailable(true)
     } finally {
       setBusy(null)
     }
+  }
+
+  const handleSubmit = (e: SubmitEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    setTouched(true)
+    void runNumberAudit()
+  }
+
+  const revealManualUpload = () => {
+    dropzoneRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+    setHighlightDrop(true)
+    if (highlightTimer.current !== null) window.clearTimeout(highlightTimer.current)
+    highlightTimer.current = window.setTimeout(() => setHighlightDrop(false), 1800)
   }
 
   const handleStartFile = async () => {
     if (!file || busy) return
     setBusy("file")
     setError(null)
+    setEisUnavailable(false)
     try {
       const { path } = await uploadContract(file)
       const { id } = await startAuditByFile(path, lawType)
@@ -173,6 +207,36 @@ export default function StartScreen({ onDemo, onAudit }: StartScreenProps) {
             </div>
           </form>
 
+          {eisUnavailable && error && (
+            <div className="mt-1 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+              <p className="text-sm font-semibold text-amber-900">ЕИС недоступен или закупка не найдена</p>
+              <p className="mt-1 text-sm text-amber-800">{error}</p>
+              <p className="mt-2 text-sm text-amber-800">
+                Номер закупки{" "}
+                <span className="font-mono font-semibold text-amber-900">{tenderNumber}</span>{" "}
+                сохранён. Можно загрузить контракт вручную.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2.5">
+                <button
+                  type="button"
+                  onClick={revealManualUpload}
+                  className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-amber-600 active:scale-[.98]"
+                >
+                  <Upload className="size-4" />
+                  Загрузить файл вручную
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void runNumberAudit()}
+                  disabled={busy !== null}
+                  className="inline-flex items-center gap-2 rounded-xl border border-amber-300 bg-white px-4 py-2 text-sm font-semibold text-amber-700 transition hover:bg-amber-100 disabled:opacity-60"
+                >
+                  Повторить по номеру
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="my-6 flex items-center gap-4">
             <span className="h-px flex-1 bg-slate-200" />
             <span className="text-xs font-medium tracking-wide text-slate-400 uppercase">или</span>
@@ -208,6 +272,7 @@ export default function StartScreen({ onDemo, onAudit }: StartScreenProps) {
           </div>
 
           <label
+            ref={dropzoneRef}
             htmlFor="contract-files"
             onDragOver={(e) => {
               e.preventDefault()
@@ -216,9 +281,11 @@ export default function StartScreen({ onDemo, onAudit }: StartScreenProps) {
             onDragLeave={() => setDragging(false)}
             onDrop={handleDrop}
             className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition ${
-              dragging
-                ? "border-indigo-400 bg-indigo-50/70"
-                : "border-slate-300 bg-slate-50/60 hover:border-indigo-300 hover:bg-indigo-50/40"
+              highlightDrop
+                ? "border-amber-400 bg-amber-50/70 ring-4 ring-amber-200"
+                : dragging
+                  ? "border-indigo-400 bg-indigo-50/70"
+                  : "border-slate-300 bg-slate-50/60 hover:border-indigo-300 hover:bg-indigo-50/40"
             }`}
           >
             <input
@@ -293,21 +360,34 @@ export default function StartScreen({ onDemo, onAudit }: StartScreenProps) {
             </button>
           )}
 
-          {error && (
+          {!eisUnavailable && error && (
             <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
               {error}
             </div>
           )}
-
-          <button
-            type="button"
-            onClick={() => onDemo(auditMock)}
-            className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 text-sm font-semibold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-100/80"
-          >
-            <Sparkles className="size-4" />
-            Демо: Контракт с отсрочкой 60 дней
-          </button>
         </div>
+
+        <div className="mt-6 w-full">
+          <div className="mb-3 flex items-center justify-center gap-2 text-xs font-medium tracking-wide text-slate-400 uppercase">
+            <Sparkles className="size-3.5" />
+            Быстрые демо-закупки
+          </div>
+          <div className="grid w-full gap-3 sm:grid-cols-3">
+            {DEMO_AUDITS.map((demo) => (
+              <button
+                key={demo.key}
+                type="button"
+                onClick={() => onResult(demo.result)}
+                className={`flex flex-col items-start gap-0.5 rounded-2xl border px-4 py-3 text-left transition active:scale-[.99] ${DEMO_ACCENT[demo.accent]}`}
+              >
+                <span className="text-sm font-bold">{demo.title}</span>
+                <span className="text-xs font-medium opacity-90">{demo.tagline}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <HistoryList onOpen={onResult} />
 
         <ul className="mt-10 grid w-full gap-3 sm:grid-cols-3">
           {FEATURES.map(({ Icon, text }) => (

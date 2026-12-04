@@ -1,1 +1,27 @@
 @import "tailwindcss";
+
+@keyframes ts-slide-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes ts-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.ts-slide-in {
+  animation: ts-slide-in 0.22s ease-out;
+}
+
+.ts-fade-in {
+  animation: ts-fade-in 0.2s ease-out;
+}

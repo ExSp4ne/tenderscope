@@ -1,19 +1,25 @@
-import {useMemo, useState} from "react"
+import { useCallback, useMemo, useState } from "react"
 import {
   ArrowLeft,
   Building,
+  CircleAlert,
+  Download,
   Flag,
   Hash,
   Lightbulb,
+  LoaderCircle,
   Quote,
   Scale,
+  Search,
   ShieldCheck,
   ShieldExclamationPoint,
   ShieldX,
   TriangleExclamationPoint,
   Wallet,
 } from "lucide-react"
-import type {AuditResult, RiskFilter, RiskItem, RiskLevel} from "../types/audit"
+import { downloadAuditPdf } from "../api/audits"
+import QuoteContextPanel from "./QuoteContextPanel"
+import type { AuditResult, RiskFilter, RiskItem, RiskLevel } from "../types/audit"
 
 interface AuditDashboardProps {
   result: AuditResult
@@ -70,11 +76,21 @@ const FILTERS: { key: RiskFilter; label: string }[] = [
 
 const formatPrice = (price: number) => `${new Intl.NumberFormat("ru-RU").format(price)} ₽`
 
-function RiskCard({ risk }: { risk: RiskItem }) {
+function RiskCard({ risk, onOpen }: { risk: RiskItem; onOpen: (risk: RiskItem) => void }) {
   const meta = LEVEL_META[risk.level]
   return (
     <article
-      className={`flex overflow-hidden rounded-xl border ${meta.cardTint} border-slate-200 bg-white shadow-sm`}
+      role="button"
+      tabIndex={0}
+      onClick={() => onOpen(risk)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault()
+          onOpen(risk)
+        }
+      }}
+      aria-label={`Показать в контексте: ${risk.title}`}
+      className={`group flex cursor-pointer overflow-hidden rounded-xl border ${meta.cardTint} border-slate-200 bg-white shadow-sm outline-none transition hover:shadow-md focus-visible:ring-2 focus-visible:ring-indigo-400`}
     >
       <div className={`w-1.5 shrink-0 ${meta.bar}`} />
       <div className="flex-1 p-5">
@@ -98,8 +114,12 @@ function RiskCard({ risk }: { risk: RiskItem }) {
         <blockquote className="mt-4 rounded-lg bg-slate-100 p-3.5">
           <Quote className="mb-1 inline size-3.5 text-slate-400" />
           <p className="inline text-sm leading-relaxed text-slate-600 italic">«{risk.quote}»</p>
-          <footer className="mt-2 text-xs font-medium text-slate-500">
+          <footer className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-indigo-600">
             стр. {risk.pageNumber}, п. {risk.clauseNumber}
+            <Search className="size-3.5" />
+            <span className="font-semibold underline decoration-dotted underline-offset-2">
+              открыть в контексте
+            </span>
           </footer>
         </blockquote>
       </div>
@@ -109,6 +129,9 @@ function RiskCard({ risk }: { risk: RiskItem }) {
 
 export default function AuditDashboard({ result, onBack }: AuditDashboardProps) {
   const [filter, setFilter] = useState<RiskFilter>("all")
+  const [activeRisk, setActiveRisk] = useState<RiskItem | null>(null)
+  const [downloading, setDownloading] = useState(false)
+  const [pdfError, setPdfError] = useState<string | null>(null)
 
   const counts = useMemo(
     () => ({
@@ -152,10 +175,23 @@ export default function AuditDashboard({ result, onBack }: AuditDashboardProps) 
     { Icon: Flag, label: "Статус", value: result.status },
   ]
 
+  const handleDownloadPdf = useCallback(async () => {
+    if (downloading) return
+    setDownloading(true)
+    setPdfError(null)
+    try {
+      await downloadAuditPdf(result.id ?? "", `Отчет_${result.tenderNumber || result.id || "tenderscope"}.pdf`)
+    } catch (err) {
+      setPdfError(err instanceof Error ? err.message : "Не удалось скачать PDF-отчёт.")
+    } finally {
+      setDownloading(false)
+    }
+  }, [downloading, result.id, result.tenderNumber])
+
   return (
     <div className="min-h-screen">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-4">
           <button
             type="button"
             onClick={onBack}
@@ -164,11 +200,51 @@ export default function AuditDashboard({ result, onBack }: AuditDashboardProps) 
             <ArrowLeft className="size-4" />
             Новый аудит
           </button>
-          <span className="text-sm font-semibold text-slate-900">TenderScope</span>
+          <div className="flex items-center gap-3">
+            <span className="hidden text-sm font-semibold text-slate-900 sm:inline">TenderScope</span>
+            <button
+              type="button"
+              onClick={() => void handleDownloadPdf()}
+              disabled={downloading}
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:from-indigo-700 hover:to-violet-700 active:scale-[.98] disabled:cursor-wait disabled:opacity-80"
+            >
+              {downloading ? (
+                <>
+                  <LoaderCircle className="size-4 animate-spin" />
+                  <span className="hidden sm:inline">Готовим PDF...</span>
+                  <span className="sm:hidden">PDF...</span>
+                </>
+              ) : (
+                <>
+                  <Download className="size-4" />
+                  <span className="hidden md:inline">Скачать PDF-отчет для руководителя</span>
+                  <span className="hidden sm:inline md:hidden">Скачать PDF</span>
+                  <span className="sm:hidden">PDF</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-5xl px-4 py-8">
+        {pdfError && (
+          <div
+            role="alert"
+            className="mb-6 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          >
+            <CircleAlert className="mt-0.5 size-4 shrink-0" />
+            <span className="flex-1">{pdfError}</span>
+            <button
+              type="button"
+              onClick={() => setPdfError(null)}
+              className="text-xs font-semibold text-red-500 hover:text-red-700"
+            >
+              Скрыть
+            </button>
+          </div>
+        )}
+
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">{result.title}</h1>
 
         <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-5">
@@ -242,7 +318,9 @@ export default function AuditDashboard({ result, onBack }: AuditDashboardProps) 
 
         <div className="mt-5 space-y-4">
           {visibleRisks.length > 0 ? (
-            visibleRisks.map((risk) => <RiskCard key={risk.id} risk={risk} />)
+            visibleRisks.map((risk) => (
+              <RiskCard key={risk.id} risk={risk} onOpen={setActiveRisk} />
+            ))
           ) : (
             <div className="rounded-xl border border-dashed border-slate-300 p-10 text-center text-sm text-slate-500">
               Нет карточек с этим уровнем риска.
@@ -250,6 +328,12 @@ export default function AuditDashboard({ result, onBack }: AuditDashboardProps) 
           )}
         </div>
       </main>
+
+      <QuoteContextPanel
+        auditId={result.id}
+        risk={activeRisk}
+        onClose={() => setActiveRisk(null)}
+      />
     </div>
   )
 }
