@@ -77,6 +77,23 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(cards[0]["exact_quote"], source)
         query.assert_called_once()
 
+    @patch.object(analyzer, "query_model")
+    def test_only_standard_fine_evidence_is_filtered(self, query):
+        scale = ("* Размер штрафа устанавливается в соответствии с пунктом 6 Правил:\n"
+                 "1000 рублей, если цена контракта не превышает 3 млн. рублей;\n"
+                 "5000 рублей, если цена контракта составляет от 3 млн. рублей до 50 млн. рублей (включительно);\n"
+                 "10000 рублей, если цена контракта составляет от 50 млн. рублей до 100 млн. рублей (включительно);\n"
+                 "100000 рублей, если цена контракта превышает 100 млн. рублей.")
+        cap = ("Общая сумма начисленных штрафов за неисполнение или ненадлежащее исполнение Поставщиком "
+               "обязательств, предусмотренных Контрактом, не может превышать цену Контракта.")
+        penalty = "Пеня составляет 10% от стоимости просроченного обязательства за каждый день просрочки."
+        scale_row = scale.splitlines()[-1]
+        cases = [(scale, scale_row), (cap, cap), (cap + "\n" + penalty, penalty),
+                 (cap + "\n" + penalty, cap + "\n" + penalty), (scale.replace("5000", "8000"), scale_row)]
+        query.side_effect = [json.dumps({**CARD, "category": "fines", "exact_quote": quote}) for _, quote in cases]
+        cards = analyzer.analyze_chunks([{**CHUNK, "text": text} for text, _ in cases], "44-ФЗ")
+        self.assertEqual([card["chunk_index"] for card in cards], [2, 3, 4])
+
 
 if __name__ == "__main__":
     unittest.main(module=__name__)

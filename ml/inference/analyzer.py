@@ -25,6 +25,25 @@ SIGNATURE_LABEL = re.compile(
     r"\b(?:[Дд]иректор|[Рр]уководитель)(?:\s+[А-ЯЁ][А-Яа-яЁё-]+){0,4}(?=\s*_{2,})|"
     r"(?<=_)\s*(?:края|области|филиала)\b"
 )
+FINE_CAP = re.compile(
+    r"общая сумма начисленных штрафов за (?:неисполнение или )?ненадлежащее "
+    r"исполнение (?:поставщиком|заказчиком) обязательств, предусмотренных "
+    r"контрактом, не может превышать цену контракта\."
+)
+FIXED_FINE_SCALE = (
+    r"1 ?000 рублей, если цена контракта не превышает 3 млн\.? рублей(?: \(включительно\))?; "
+    r"5 ?000 рублей, если цена контракта составляет от 3 млн\.? рублей до 50 млн\.? рублей \(включительно\); "
+    r"10 ?000 рублей, если цена контракта составляет от 50 млн\.? рублей до 100 млн\.? рублей \(включительно\); "
+    r"100 ?000 рублей, если цена контракта превышает 100 млн\.? рублей\."
+)
+FIXED_FINE_SECTION = re.compile(
+    r"(?:за каждый факт (?:неисполнения или )?ненадлежащего исполнения поставщиком "
+    r"обязательства, предусмотренного контрактом, которое не имеет стоимостного "
+    r"выражения, поставщик уплачивает заказчику штраф\. )?"
+    r"(?:размер штрафа определяется в соответствии с правилами\s*\*+ и составляет "
+    r"_+ \(_+\) рублей\. _+ )?\*+\s*размер штрафа устанавливается в соответствии "
+    r"с пунктом (?:6|9) правил: " + FIXED_FINE_SCALE
+)
 
 
 def should_analyze(text):
@@ -65,6 +84,16 @@ def restore_quote(quote: str, fragment: str) -> str:
     return match[0] if match else quote
 
 
+def is_standard_fine(quote: str, fragment: str) -> bool:
+    if quote not in fragment:
+        return False
+    quote = re.sub(r"^\d+(?:\.\d+)*\.\s+", "", " ".join(quote.lower().split()))
+    if FINE_CAP.fullmatch(quote):
+        return True
+    source = " ".join(fragment.lower().split())
+    return any(quote in section[0] for section in FIXED_FINE_SECTION.finditer(source))
+
+
 def analyze_chunks(chunks: list[dict], law: str) -> list[dict]:
     prompt = PROMPT_PATH.read_text(encoding="utf-8")
     risks = []
@@ -87,8 +116,14 @@ def analyze_chunks(chunks: list[dict], law: str) -> list[dict]:
             detail = f"{outcome}/{card['category']}" if outcome != "green" else "green, риск не выявлен"
             if outcome != "green":
                 card["exact_quote"] = restore_quote(card["exact_quote"], chunk["text"])
-                location = {key: chunk[key] for key in ("page", "section", "clause") if key in chunk}
-                risks.append({**card, **location, "chunk_index": index})
+                if law == "44-ФЗ" and card["category"] == "fines" and is_standard_fine(
+                    card["exact_quote"], chunk["text"]
+                ):
+                    outcome = "green"
+                    detail = "green, цитата подтверждает типовое условие о штрафах"
+                else:
+                    location = {key: chunk[key] for key in ("page", "section", "clause") if key in chunk}
+                    risks.append({**card, **location, "chunk_index": index})
             break
         counts[outcome] += 1
         LOGGER.info("[%s/%s] чанк %s, стр. %s: %s (%.1f с) | red=%s yellow=%s green=%s errors=%s",
