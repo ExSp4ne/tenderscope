@@ -15,6 +15,7 @@ services:
       RISK_API_URL: "${RISK_API_URL:-http://host.docker.internal:11434/v1/chat/completions}"
       RISK_MODEL: "${RISK_MODEL:-qwen2.5:7b}"
       RISK_API_KEY: "${RISK_API_KEY:-}"
+      RISK_CONCURRENCY: "${RISK_CONCURRENCY:-6}"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

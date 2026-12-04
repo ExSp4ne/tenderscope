@@ -114,7 +114,7 @@ function RiskCard({ risk, onOpen }: { risk: RiskItem; onOpen: (risk: RiskItem) =
         <blockquote className="mt-4 rounded-lg bg-slate-100 p-3.5">
           <Quote className="mb-1 inline size-3.5 text-slate-400" />
           <p className="inline text-sm leading-relaxed text-slate-600 italic">«{risk.quote}»</p>
-          <footer className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-indigo-600">
+          <footer className="mt-2 flex items-center gap-1 text-xs font-medium text-indigo-600">
             стр. {risk.pageNumber}, п. {risk.clauseNumber}
             <Search className="size-3.5" />
             <span className="font-semibold underline decoration-dotted underline-offset-2">

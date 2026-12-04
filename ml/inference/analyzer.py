@@ -1,10 +1,11 @@
+from concurrent.futures import ThreadPoolExecutor
 import json
 import logging
+import os
 import re
 from time import perf_counter
 
 from .client import FIELDS, PROMPT_PATH, query_model, unique_keys
-
 
 LOGGER = logging.getLogger(__name__)
 CATEGORIES = {"payment", "fines", "licenses", "delivery", "termination"}
@@ -74,7 +75,6 @@ def parse_card(raw):
 def restore_quote(quote: str, fragment: str) -> str:
     if quote in fragment:
         return quote
-    # Reuse the original span when the model only changed whitespace or dash glyphs.
     parts = re.split(r"(\s+|[-–—−])", quote.strip())
     pattern = "".join(
         r"\s+" if part.isspace() else "[-–—−]" if part in {"-", "–", "—", "−"} else re.escape(part)
@@ -94,39 +94,98 @@ def is_standard_fine(quote: str, fragment: str) -> bool:
     return any(quote in section[0] for section in FIXED_FINE_SECTION.finditer(source))
 
 
+def _analyze_one(prompt: str, law: str, index: int, chunk: dict) -> tuple[int, str, str, float, dict | None]:
+    started = perf_counter()
+    outcome = "error"
+    detail = "пропущен после двух невалидных ответов"
+    result_card = None
+    for attempt in range(2):
+        try:
+            card = parse_card(query_model(prompt + (RETRY_NOTE if attempt else ""), law, chunk["text"]))
+        except (ValueError, TypeError, KeyError, IndexError) as error:
+            LOGGER.warning(
+                "Chunk %s (page %s): %s: %s",
+                index,
+                chunk.get("page"),
+                "skipping" if attempt else "retrying",
+                error,
+            )
+            continue
+        outcome = card["level"]
+        detail = f"{outcome}/{card['category']}" if outcome != "green" else "green, риск не выявлен"
+        if outcome != "green":
+            card["exact_quote"] = restore_quote(card["exact_quote"], chunk["text"])
+            if law == "44-ФЗ" and card["category"] == "fines" and is_standard_fine(
+                card["exact_quote"], chunk["text"]
+            ):
+                outcome = "green"
+                detail = "green, цитата подтверждает типовое условие о штрафах"
+            else:
+                location = {key: chunk[key] for key in ("page", "section", "clause") if key in chunk}
+                result_card = {**card, **location, "chunk_index": index}
+        break
+    return index, outcome, detail, perf_counter() - started, result_card
+
+
+def _concurrency() -> int:
+    try:
+        return max(1, int(os.getenv("RISK_CONCURRENCY", "1")))
+    except ValueError:
+        return 1
+
+
 def analyze_chunks(chunks: list[dict], law: str) -> list[dict]:
     prompt = PROMPT_PATH.read_text(encoding="utf-8")
     risks = []
     eligible = [(index, chunk) for index, chunk in enumerate(chunks) if should_analyze(chunk.get("text"))]
-    LOGGER.info("К анализу: %s из %s чанков, отсеяно фильтром: %s",
-                len(eligible), len(chunks), len(chunks) - len(eligible))
+    LOGGER.info(
+        "К анализу: %s из %s чанков, отсеяно фильтром: %s",
+        len(eligible),
+        len(chunks),
+        len(chunks) - len(eligible),
+    )
     counts = {"red": 0, "yellow": 0, "green": 0, "error": 0}
-    for position, (index, chunk) in enumerate(eligible, start=1):
-        started = perf_counter()
-        outcome = "error"
-        detail = "пропущен после двух невалидных ответов"
-        for attempt in range(2):
-            try:
-                card = parse_card(query_model(prompt + (RETRY_NOTE if attempt else ""), law, chunk["text"]))
-            except (ValueError, TypeError, KeyError, IndexError) as error:
-                LOGGER.warning("Chunk %s (page %s): %s: %s", index, chunk.get("page"),
-                               "skipping" if attempt else "retrying", error)
-                continue
-            outcome = card["level"]
-            detail = f"{outcome}/{card['category']}" if outcome != "green" else "green, риск не выявлен"
-            if outcome != "green":
-                card["exact_quote"] = restore_quote(card["exact_quote"], chunk["text"])
-                if law == "44-ФЗ" and card["category"] == "fines" and is_standard_fine(
-                    card["exact_quote"], chunk["text"]
-                ):
-                    outcome = "green"
-                    detail = "green, цитата подтверждает типовое условие о штрафах"
-                else:
-                    location = {key: chunk[key] for key in ("page", "section", "clause") if key in chunk}
-                    risks.append({**card, **location, "chunk_index": index})
-            break
-        counts[outcome] += 1
-        LOGGER.info("[%s/%s] чанк %s, стр. %s: %s (%.1f с) | red=%s yellow=%s green=%s errors=%s",
-                    position, len(eligible), index + 1, chunk.get("page", "–"), detail,
-                    perf_counter() - started, counts["red"], counts["yellow"], counts["green"], counts["error"])
+    workers = _concurrency()
+
+    if workers == 1 or len(eligible) <= 1:
+        results = (_analyze_one(prompt, law, index, chunk) for index, chunk in eligible)
+        for position, (index, outcome, detail, elapsed, result_card) in enumerate(results, start=1):
+            if result_card is not None:
+                risks.append(result_card)
+            counts[outcome] += 1
+            LOGGER.info(
+                "[%s/%s] чанк %s, стр. %s: %s (%.1f с) | red=%s yellow=%s green=%s errors=%s",
+                position,
+                len(eligible),
+                index + 1,
+                chunks[index].get("page", "–"),
+                detail,
+                elapsed,
+                counts["red"],
+                counts["yellow"],
+                counts["green"],
+                counts["error"],
+            )
+        return risks
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(_analyze_one, prompt, law, index, chunk) for index, chunk in eligible]
+        for position, future in enumerate(futures, start=1):
+            index, outcome, detail, elapsed, result_card = future.result()
+            if result_card is not None:
+                risks.append(result_card)
+            counts[outcome] += 1
+            LOGGER.info(
+                "[%s/%s] чанк %s, стр. %s: %s (%.1f с) | red=%s yellow=%s green=%s errors=%s",
+                position,
+                len(eligible),
+                index + 1,
+                chunks[index].get("page", "–"),
+                detail,
+                elapsed,
+                counts["red"],
+                counts["yellow"],
+                counts["green"],
+                counts["error"],
+            )
     return risks
