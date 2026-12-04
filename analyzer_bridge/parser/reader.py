@@ -8,7 +8,14 @@ from docx.text.paragraph import Paragraph
 
 DOCX_PAGE_MIN_CHARS = 2500
 DOCX_PAGE_MAX_CHARS = 3000
+PDF_SCAN_MIN_AVG_CHARS = 50
+PDF_SCAN_MIN_PAGE_CHARS = 20
+PDF_SCAN_MAX_EMPTY_RATIO = 0.8
 SPACE_RE = re.compile(r"[ \t]+")
+
+
+class ScannedPDFError(ValueError):
+    """Исключение для PDF без текстового слоя (сканы и изображения)."""
 
 
 def normalize_line(text):
@@ -66,8 +73,24 @@ def read_docx(path):
     return pages
 
 
+def is_scanned_pdf(
+    page_texts,
+    min_avg_chars=PDF_SCAN_MIN_AVG_CHARS,
+    min_page_chars=PDF_SCAN_MIN_PAGE_CHARS,
+    max_empty_ratio=PDF_SCAN_MAX_EMPTY_RATIO,
+):
+    """Возвращает True, если PDF похож на скан без текстового слоя."""
+    if not page_texts:
+        return True
+    counts = [sum(ch.isalnum() for ch in text) for text in page_texts]
+    avg_chars = sum(counts) / len(counts)
+    empty_ratio = sum(1 for c in counts if c < min_page_chars) / len(counts)
+    return avg_chars < min_avg_chars or empty_ratio >= max_empty_ratio
+
+
 def read_pdf(path):
     pages = []
+    all_page_texts = []
     with pdfplumber.open(str(path)) as pdf:
         for page_number, page in enumerate(pdf.pages, start=1):
             lines = []
@@ -88,8 +111,16 @@ def read_pdf(path):
                         row_line = " | ".join(cells)
                         if row_line not in lines:
                             lines.append(row_line)
+            page_text = "\n".join(lines)
+            all_page_texts.append(page_text)
             if lines:
-                pages.append({"page": page_number, "text": "\n".join(lines)})
+                pages.append({"page": page_number, "text": page_text})
+
+    if is_scanned_pdf(all_page_texts):
+        raise ScannedPDFError(
+            "PDF-файл является сканом без текстового слоя. "
+            "Загрузите документ в формате DOCX или PDF с распознанным текстом."
+        )
     return pages
 
 
@@ -107,4 +138,3 @@ def read_document(file_path):
     if not pages:
         raise ValueError(f"Не удалось извлечь текст из файла: {path}")
     return pages
-
