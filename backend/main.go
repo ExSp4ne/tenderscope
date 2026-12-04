@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"syscall"
 	"time"
+	"strings"
 
 	"tenderscope/backend/core/demo"
 	"tenderscope/backend/core/handlers"
@@ -20,6 +21,25 @@ import (
 
 	"github.com/go-chi/chi/v5"
 )
+
+
+func mountStatic(r chi.Router, staticDir string) {
+	indexPath := filepath.Join(staticDir, "index.html")
+	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/api" {
+			http.NotFound(w, r)
+			return
+		}
+		rel := strings.TrimPrefix(filepath.Clean("/"+r.URL.Path), "/")
+		target := filepath.Join(staticDir, rel)
+		if info, err := os.Stat(target); err == nil && !info.IsDir() {
+			http.ServeFile(w, r, target)
+			return
+		}
+		http.ServeFile(w, r, indexPath)
+	})
+}
+
 
 func cors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -112,7 +132,15 @@ func main() {
 	r.Get("/api/audits/{id}/pages/{page}", audits.GetPage)
 	r.Post("/api/upload", eis.UploadHandler)
 
-	srv := &http.Server{Addr: "localhost:8080", Handler: r, ReadHeaderTimeout: 10 * time.Second}
+	if staticDir := os.Getenv("STATIC_DIR"); staticDir != "" {
+		mountStatic(r, staticDir)
+	}
+
+	addr := os.Getenv("ADDR")
+	if addr == "" {
+		addr = ":8080"
+	}
+	srv := &http.Server{Addr: addr, Handler: r, ReadHeaderTimeout: 10 * time.Second}
 
 	shutdownDone := make(chan struct{})
 	go func() {
