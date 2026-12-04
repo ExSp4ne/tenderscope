@@ -49,13 +49,14 @@ export default function QuoteContextPanel({ auditId, risk, onClose }: QuoteConte
   const onCloseRef = useRef(onClose)
   const open = risk !== null
   const riskKey = risk ? `${risk.id}:${risk.pageNumber}:${risk.quote}` : ""
+  const canFetchPage = Boolean(risk && auditId && risk.pageNumber > 0)
 
   useEffect(() => {
     onCloseRef.current = onClose
   }, [onClose])
 
   useEffect(() => {
-    if (!risk || !auditId) return
+    if (!canFetchPage || !risk || !auditId) return
     let cancelled = false
     getPage(auditId, risk.pageNumber)
       .then((page) => {
@@ -69,7 +70,7 @@ export default function QuoteContextPanel({ auditId, risk, onClose }: QuoteConte
     return () => {
       cancelled = true
     }
-  }, [riskKey, auditId, risk])
+  }, [canFetchPage, riskKey, auditId, risk])
 
   useEffect(() => {
     if (!open) return
@@ -89,7 +90,7 @@ export default function QuoteContextPanel({ auditId, risk, onClose }: QuoteConte
   if (!risk) return null
 
   const matched = loaded && loaded.key === riskKey ? loaded : null
-  const status: PageStatus = !auditId ? "fallback" : matched ? matched.status : "loading"
+  const status: PageStatus = !canFetchPage ? "fallback" : matched ? matched.status : "loading"
   const text = matched?.text ?? ""
   const page = matched?.page ?? risk.pageNumber
   const accent = LEVEL_ACCENT[risk.level]
@@ -115,8 +116,8 @@ export default function QuoteContextPanel({ auditId, risk, onClose }: QuoteConte
             <div className="min-w-0">
               <h2 className="truncate text-sm font-bold text-slate-900">Контекст в документе</h2>
               <p className="truncate text-xs text-slate-500">
-                {risk.pageNumber > 0 ? `Страница ${risk.pageNumber}` : "Документ"} · п.{" "}
-                {risk.clauseNumber}
+                {risk.pageNumber > 0 ? `Страница ${risk.pageNumber}` : "Документ"}
+                {risk.clauseNumber ? ` · п. ${risk.clauseNumber}` : ""}
               </p>
             </div>
           </div>
@@ -187,8 +188,9 @@ export default function QuoteContextPanel({ auditId, risk, onClose }: QuoteConte
                 <div className="text-sm leading-relaxed text-slate-600">
                   <p className="font-semibold text-slate-700">Полный текст страницы недоступен</p>
                   <p className="mt-1">
-                    Не удалось загрузить страницу {risk.pageNumber} из документа, поэтому показан
-                    только проблемный фрагмент контракта.
+                    {risk.pageNumber > 0
+                      ? `Не удалось загрузить страницу ${risk.pageNumber} из документа, поэтому показан только проблемный фрагмент контракта.`
+                      : "Для этой карточки не указан номер страницы, поэтому показан только проблемный фрагмент контракта."}
                   </p>
                 </div>
               </div>

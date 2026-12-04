@@ -7,14 +7,17 @@ export interface StoredAudit extends AuditResult {
   checkedAt: number
 }
 
-export function auditKey(audit: { id?: string; tenderNumber: string }): string {
-  return audit.id || audit.tenderNumber
+export function auditKey(audit: { id?: string; tenderNumber?: string }): string {
+  return audit.id || audit.tenderNumber || ""
 }
 
 function isStoredAudit(value: unknown): value is StoredAudit {
   if (typeof value !== "object" || value === null) return false
   const v = value as Record<string, unknown>
-  return typeof v.tenderNumber === "string" && Array.isArray(v.risks) && typeof v.checkedAt === "number"
+  const hasKey =
+    (typeof v.id === "string" && v.id.length > 0) ||
+    (typeof v.tenderNumber === "string" && v.tenderNumber.length > 0)
+  return hasKey && Array.isArray(v.risks) && typeof v.checkedAt === "number"
 }
 
 export function loadHistory(): StoredAudit[] {
@@ -33,8 +36,9 @@ export function loadHistory(): StoredAudit[] {
 }
 
 export function rememberAudit(result: AuditResult): void {
-  if (!result || !result.tenderNumber) return
+  if (!result) return
   const key = auditKey(result)
+  if (!key) return
   const next = loadHistory().filter((item) => auditKey(item) !== key)
   next.unshift({ ...result, checkedAt: Date.now() })
   try {

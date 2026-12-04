@@ -28,7 +28,7 @@ function toRow(audit: AuditResult, withSnapshot: boolean): HistoryRow {
   return {
     key: auditKey(audit),
     fetchId: audit.id,
-    title: audit.title,
+    title: audit.title || "Проверка загруженного документа",
     tenderNumber: audit.tenderNumber,
     customer: audit.customer,
     lawType: audit.lawType,
@@ -58,7 +58,12 @@ export default function HistoryList({ onOpen }: HistoryListProps) {
         if (cancelled) return
         setRows((prev) => {
           const seen = new Set(prev.map((r) => r.key))
-          const extra = apiAudits.filter((a) => !seen.has(auditKey(a))).map((a) => toRow(a, false))
+          const extra = apiAudits
+            .filter((a) => {
+              const key = auditKey(a)
+              return key !== "" && !seen.has(key)
+            })
+            .map((a) => toRow(a, false))
           return [...prev, ...extra]
         })
       })
@@ -114,6 +119,13 @@ export default function HistoryList({ onOpen }: HistoryListProps) {
           const openable = row.snapshot !== undefined || row.status === "completed"
           const meta = statusMeta(row.status)
           const loading = openingKey === row.key
+          const subtitle = [
+            row.tenderNumber || "Загруженный файл",
+            row.customer,
+            row.lawType,
+          ]
+            .filter(Boolean)
+            .join(" · ")
           const inner = (
             <>
               <span className="min-w-0 flex-1">
@@ -131,9 +143,7 @@ export default function HistoryList({ onOpen }: HistoryListProps) {
                   )}
                 </span>
                 <span className="mt-1 block truncate font-mono text-xs text-slate-400">
-                  {row.tenderNumber}
-                  {row.customer ? ` · ${row.customer}` : ""}
-                  {row.lawType ? ` · ${row.lawType}` : ""}
+                  {subtitle}
                 </span>
               </span>
               <span className="flex shrink-0 items-center gap-3">

@@ -180,7 +180,7 @@ export default function AuditDashboard({ result, onBack }: AuditDashboardProps) 
     setDownloading(true)
     setPdfError(null)
     try {
-      await downloadAuditPdf(result.id ?? "", `Отчет_${result.tenderNumber}.pdf`)
+      await downloadAuditPdf(result.id ?? "", `Отчет_${result.tenderNumber || result.id || "tenderscope"}.pdf`)
     } catch (err) {
       setPdfError(err instanceof Error ? err.message : "Не удалось скачать PDF-отчёт.")
     } finally {

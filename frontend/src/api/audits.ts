@@ -150,7 +150,7 @@ export async function listAudits(): Promise<AuditResult[]> {
     : ((data as { items?: unknown; audits?: unknown })?.items ??
         (data as { audits?: unknown })?.audits)
   if (!Array.isArray(items)) return []
-  return items.map(normalizeAudit).filter((a) => a.tenderNumber)
+  return items.map(normalizeAudit).filter((a) => Boolean(a.id || a.tenderNumber))
 }
 
 // GET /api/audits/{id}/pages/{page} — текст страницы для контекста цитаты.
