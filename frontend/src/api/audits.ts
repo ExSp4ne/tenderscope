@@ -8,8 +8,8 @@ export interface PageContent {
 }
 
 const rawBaseUrl = import.meta.env.VITE_API_URL
-export const API_BASE_URL = (rawBaseUrl && rawBaseUrl.trim()) || "http://localhost:8080"
-
+export const API_BASE_URL =
+    rawBaseUrl !== undefined ? rawBaseUrl.trim() : import.meta.env.DEV ? "http://localhost:8080" : ""
 const JSON_HEADERS = { "Content-Type": "application/json" }
 
 const DEFAULT_TIMEOUT_MS = 15000

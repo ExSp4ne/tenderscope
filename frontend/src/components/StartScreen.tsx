@@ -13,7 +13,7 @@ import {
   X,
 } from "lucide-react"
 import type { LawType } from "../api/audits"
-import { startAuditByFile, startAuditByNumber, uploadContract } from "../api/audits"
+import { getAudit, startAuditByFile, startAuditByNumber, uploadContract } from "../api/audits"
 import HistoryList from "./HistoryList"
 import { DEMO_AUDITS } from "../mocks/demos"
 import type { AuditResult, RiskLevel } from "../types/audit"
@@ -129,7 +129,14 @@ export default function StartScreen({ onResult, onAudit }: StartScreenProps) {
     setDragging(false)
     if (e.dataTransfer.files.length > 0) acceptFiles(e.dataTransfer.files)
   }
-
+  const handleDemo = async (demo: (typeof DEMO_AUDITS)[number]) => {
+    try {
+      const serverDemo = await getAudit(demo.key)
+      onResult(serverDemo)
+    } catch {
+      onResult(demo.result)
+    }
+  }
   return (
     <div className="relative isolate overflow-hidden">
       {/* фоновые пятна */}
@@ -377,7 +384,7 @@ export default function StartScreen({ onResult, onAudit }: StartScreenProps) {
               <button
                 key={demo.key}
                 type="button"
-                onClick={() => onResult(demo.result)}
+                onClick={() => void handleDemo(demo)}
                 className={`flex flex-col items-start gap-0.5 rounded-2xl border px-4 py-3 text-left transition active:scale-[.99] ${DEMO_ACCENT[demo.accent]}`}
               >
                 <span className="text-sm font-bold">{demo.title}</span>
