@@ -1,0 +1,26 @@
+services:
+  tenderscope:
+    build: .
+    ports:
+      - "${APP_PORT:-3000}:8080"
+    environment:
+      ADDR: ":8080"
+      STATIC_DIR: "/app/frontend/dist"
+      DB_PATH: "/data/tenderscope.db"
+      TENDERSCOPE_TMP_DIR: "/data/tmp"
+      TENDERSCOPE_UPLOAD_DIR: "/data/uploads"
+      TENDERSCOPE_CERTS_DIR: "/app/backend/certs"
+      TENDERSCOPE_PYTHON: "python3"
+      TENDERSCOPE_ANALYZER: "/app/analyzer_bridge/run_analysis.py"
+      RISK_API_URL: "${RISK_API_URL:-http://host.docker.internal:11434/v1/chat/completions}"
+      RISK_MODEL: "${RISK_MODEL:-qwen2.5:7b}"
+      RISK_API_KEY: "${RISK_API_KEY:-}"
+      RISK_CONCURRENCY: "${RISK_CONCURRENCY:-6}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - tenderscope_data:/data
+    restart: unless-stopped
+
+volumes:
+  tenderscope_data:
