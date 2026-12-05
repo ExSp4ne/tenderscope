@@ -17,9 +17,10 @@ import (
 	"tenderscope/backend/core/storage"
 )
 
-
-
 var unsafeFilename = regexp.MustCompile(`[^A-Za-z0-9_.-]`)
+
+// numericClause — чистый номер пункта вида "4", "4.3", "4.3.1" (опционально с точкой в конце).
+var numericClause = regexp.MustCompile(`^\d+(?:\.\d+)*\.?$`)
 
 // categoryLabels — человекочитаемые названия категорий (5 категорий из ТЗ).
 // Основные коды совпадают с ml/inference/analyzer.py и контрактом:
@@ -29,7 +30,7 @@ var categoryLabels = map[string]string{
 	"payment":      "Финансы и оплата",
 	"fines":        "Штрафы и пени",
 	"licenses":     "Скрытые требования",
-	"delivery":     "Сроки и приемка",
+	"delivery":     "Сроки и приёмка",
 	"termination":  "Расторжение и гарантии",
 	"penalty":      "Штрафы и пени",
 	"penalties":    "Штрафы и пени",
@@ -80,19 +81,20 @@ func reportFromStorage(a *storage.Audit, t *storage.Tender, items []storage.Risk
 	return rep
 }
 
-// clauseLabel добавляет префикс «п. », если парсер/БД вернули просто номер ("4.3").
-// Если префикс уже есть ("п. 4.3", "п.4.3", "пункт 4.3"), строка остаётся как есть,
-// чтобы не получилось «п. п. 4.3».
+// clauseLabel добавляет префикс «п. » только к чисто числовым номерам пунктов
+// ("4.3", "4.3.1"). Всё остальное остаётся как есть:
+//   - уже с префиксом: "п. 4.3", "п.4.3", "пункт 4.3" (чтобы не было «п. п. 4.3»);
+//   - названия разделов без номера пункта: "Преамбула", "Раздел III", "Приложение № 2";
+//   - составные ссылки: "Раздел III, п. 3.5", "Приложение № 1, п. 6.1".
 func clauseLabel(n string) string {
 	n = strings.TrimSpace(n)
 	if n == "" {
 		return ""
 	}
-	low := strings.ToLower(n)
-	if strings.HasPrefix(low, "п.") || strings.HasPrefix(low, "п ") || strings.HasPrefix(low, "пункт") {
-		return n
+	if numericClause.MatchString(n) {
+		return "п. " + n
 	}
-	return "п. " + n
+	return n
 }
 
 func writeError(w http.ResponseWriter, status int, msg string) {
