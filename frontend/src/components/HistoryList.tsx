@@ -166,7 +166,7 @@ export default function HistoryList({ onOpen }: HistoryListProps) {
                 <span className="w-28 text-right text-sm font-semibold text-slate-700">
                   {row.price > 0 ? formatPrice(row.price) : "—"}
                 </span>
-                {loading && <LoaderCircle className="size-4 animate-spin text-indigo-500" />}
+                {loading && <LoaderCircle className="size-4 animate-spin text-blue-600" />}
               </span>
             </>
           )
@@ -178,12 +178,12 @@ export default function HistoryList({ onOpen }: HistoryListProps) {
                   type="button"
                   onClick={() => void open(row)}
                   disabled={loading}
-                  className="flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-left shadow-sm transition hover:border-indigo-300 hover:bg-indigo-50/40 disabled:cursor-not-allowed disabled:opacity-70"
+                  className="flex w-full items-center gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 text-left shadow-sm transition hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-70"
                 >
                   {inner}
                 </button>
               ) : (
-                <div className="flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-left opacity-80">
+                <div className="flex w-full items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-left opacity-80">
                   {inner}
                 </div>
               )}

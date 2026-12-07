@@ -99,18 +99,18 @@ export default function QuoteContextPanel({ auditId, risk, onClose }: QuoteConte
     <>
       <div
         aria-hidden
-        className="ts-fade-in fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-sm"
+        className="ts-fade-in fixed inset-0 z-40 bg-slate-900/30"
         onClick={onClose}
       />
       <aside
         role="dialog"
         aria-modal="true"
         aria-label="Контекст цитаты в документе"
-        className="ts-slide-in fixed inset-y-0 right-0 z-50 flex w-full max-w-xl flex-col bg-white shadow-2xl"
+        className="ts-slide-in fixed inset-y-0 right-0 z-50 flex w-full max-w-xl flex-col border-l border-slate-200 bg-white shadow-xl"
       >
         <header className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
               <ScanSearch className="size-5" />
             </span>
             <div className="min-w-0">

@@ -32,7 +32,7 @@ const LEVEL_META: Record<
     label: string
     Icon: typeof ShieldX
     bar: string
-    cardTint: string
+    icon: string
     badge: string
     counter: string
     counterActive: string
@@ -42,28 +42,28 @@ const LEVEL_META: Record<
     label: "Критические",
     Icon: ShieldX,
     bar: "bg-red-500",
-    cardTint: "border-red-100",
-    badge: "bg-red-100 text-red-700",
-    counter: "border-red-200 bg-red-50 text-red-700",
-    counterActive: "border-red-500 bg-red-100 ring-2 ring-red-300",
+    icon: "text-red-600",
+    badge: "bg-red-50 text-red-700",
+    counter: "border border-slate-200 bg-white text-slate-900 hover:bg-slate-50",
+    counterActive: "border border-slate-900 bg-white text-slate-900 ring-1 ring-slate-900",
   },
   yellow: {
     label: "Предупреждения",
     Icon: TriangleExclamationPoint,
     bar: "bg-amber-400",
-    cardTint: "border-amber-100",
-    badge: "bg-amber-100 text-amber-700",
-    counter: "border-amber-200 bg-amber-50 text-amber-700",
-    counterActive: "border-amber-500 bg-amber-100 ring-2 ring-amber-300",
+    icon: "text-amber-500",
+    badge: "bg-amber-50 text-amber-700",
+    counter: "border border-slate-200 bg-white text-slate-900 hover:bg-slate-50",
+    counterActive: "border border-slate-900 bg-white text-slate-900 ring-1 ring-slate-900",
   },
   green: {
     label: "Безопасно",
     Icon: ShieldCheck,
     bar: "bg-emerald-500",
-    cardTint: "border-emerald-100",
-    badge: "bg-emerald-100 text-emerald-700",
-    counter: "border-emerald-200 bg-emerald-50 text-emerald-700",
-    counterActive: "border-emerald-500 bg-emerald-100 ring-2 ring-emerald-300",
+    icon: "text-emerald-600",
+    badge: "bg-emerald-50 text-emerald-700",
+    counter: "border border-slate-200 bg-white text-slate-900 hover:bg-slate-50",
+    counterActive: "border border-slate-900 bg-white text-slate-900 ring-1 ring-slate-900",
   },
 }
 
@@ -75,6 +75,22 @@ const FILTERS: { key: RiskFilter; label: string }[] = [
 ]
 
 const formatPrice = (price: number) => `${new Intl.NumberFormat("ru-RU").format(price)} ₽`
+
+// Статусы приходят с сервера по-английски, показываем их по-русски.
+const STATUS_LABELS: Record<string, string> = {
+  created: "Создана",
+  processing: "В обработке",
+  completed: "Завершена",
+  failed: "Ошибка",
+}
+const formatStatus = (status: string) => STATUS_LABELS[status] ?? status
+
+// Имя файла отчёта: номер закупки, имя загруженного документа или id.
+const reportFileName = (result: AuditResult) => {
+  const base = result.tenderNumber || result.title?.replace(/\.(docx|pdf)$/i, "") || result.id || "tenderscope"
+  const safe = base.replace(/[\\/:*?"<>|\s]+/g, "_").slice(0, 60)
+  return `Отчет_${safe || "tenderscope"}.pdf`
+}
 
 function RiskCard({ risk, onOpen }: { risk: RiskItem; onOpen: (risk: RiskItem) => void }) {
   const meta = LEVEL_META[risk.level]
@@ -90,7 +106,7 @@ function RiskCard({ risk, onOpen }: { risk: RiskItem; onOpen: (risk: RiskItem) =
         }
       }}
       aria-label={`Показать в контексте: ${risk.title}`}
-      className={`group flex cursor-pointer overflow-hidden rounded-xl border ${meta.cardTint} border-slate-200 bg-white shadow-sm outline-none transition hover:shadow-md focus-visible:ring-2 focus-visible:ring-indigo-400`}
+      className="group flex cursor-pointer overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm outline-none transition hover:shadow-md focus-visible:ring-2 focus-visible:ring-blue-400"
     >
       <div className={`w-1.5 shrink-0 ${meta.bar}`} />
       <div className="flex-1 p-5">
@@ -105,16 +121,16 @@ function RiskCard({ risk, onOpen }: { risk: RiskItem; onOpen: (risk: RiskItem) =
         <h3 className="mt-3 text-base font-semibold text-slate-900">{risk.title}</h3>
         <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{risk.description}</p>
         <p className="mt-3 flex items-start gap-2 text-sm leading-relaxed text-slate-700">
-          <Lightbulb className="mt-0.5 size-4 shrink-0 text-indigo-500" />
+          <Lightbulb className="mt-0.5 size-4 shrink-0 text-blue-600" />
           <span>
             <span className="font-semibold">Рекомендация: </span>
             {risk.recommendation}
           </span>
         </p>
-        <blockquote className="mt-4 rounded-lg bg-slate-100 p-3.5">
+        <blockquote className="mt-4 rounded-lg border border-slate-100 bg-slate-50 p-3.5">
           <Quote className="mb-1 inline size-3.5 text-slate-400" />
           <p className="inline text-sm leading-relaxed text-slate-600 italic">«{risk.quote}»</p>
-          <footer className="mt-2 flex items-center gap-1 text-xs font-medium text-indigo-600">
+          <footer className="mt-2 flex items-center gap-1 text-xs font-medium text-blue-700">
             стр. {risk.pageNumber}, п. {risk.clauseNumber}
             <Search className="size-3.5" />
             <span className="font-semibold underline decoration-dotted underline-offset-2">
@@ -146,21 +162,21 @@ export default function AuditDashboard({ result, onBack }: AuditDashboardProps) 
     counts.red > 0
       ? {
           title: "Высокий риск — контракт требует доработки",
-          box: "border-red-200 bg-red-50 text-red-900",
-          icon: "text-red-500",
+          box: "border-l-red-500",
+          icon: "text-red-600",
           Icon: ShieldExclamationPoint,
         }
       : counts.yellow > 0
         ? {
             title: "Средний риск — есть вопросы к отдельным пунктам",
-            box: "border-amber-200 bg-amber-50 text-amber-900",
+            box: "border-l-amber-400",
             icon: "text-amber-500",
             Icon: TriangleExclamationPoint,
           }
         : {
             title: "Низкий риск — контракт выглядит безопасно",
-            box: "border-emerald-200 bg-emerald-50 text-emerald-900",
-            icon: "text-emerald-500",
+            box: "border-l-emerald-500",
+            icon: "text-emerald-600",
             Icon: ShieldCheck,
           }
 
@@ -172,7 +188,7 @@ export default function AuditDashboard({ result, onBack }: AuditDashboardProps) 
     { Icon: Building, label: "Заказчик", value: result.customer },
     { Icon: Wallet, label: "Начальная цена", value: formatPrice(result.price) },
     { Icon: Scale, label: "Закон", value: result.lawType },
-    { Icon: Flag, label: "Статус", value: result.status },
+    { Icon: Flag, label: "Статус", value: formatStatus(result.status) },
   ]
 
   const handleDownloadPdf = useCallback(async () => {
@@ -180,18 +196,18 @@ export default function AuditDashboard({ result, onBack }: AuditDashboardProps) 
     setDownloading(true)
     setPdfError(null)
     try {
-      await downloadAuditPdf(result.id ?? "", `Отчет_${result.tenderNumber || result.id || "tenderscope"}.pdf`)
+      await downloadAuditPdf(result.id ?? "", reportFileName(result))
     } catch (err) {
       setPdfError(err instanceof Error ? err.message : "Не удалось скачать PDF-отчёт.")
     } finally {
       setDownloading(false)
     }
-  }, [downloading, result.id, result.tenderNumber])
+  }, [downloading, result])
 
   return (
     <div className="min-h-screen">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-4">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3.5">
           <button
             type="button"
             onClick={onBack}
@@ -206,7 +222,7 @@ export default function AuditDashboard({ result, onBack }: AuditDashboardProps) 
               type="button"
               onClick={() => void handleDownloadPdf()}
               disabled={downloading}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:from-indigo-700 hover:to-violet-700 active:scale-[.98] disabled:cursor-wait disabled:opacity-80"
+              className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-700 active:scale-[.98] disabled:cursor-wait disabled:opacity-70"
             >
               {downloading ? (
                 <>
@@ -231,7 +247,7 @@ export default function AuditDashboard({ result, onBack }: AuditDashboardProps) 
         {pdfError && (
           <div
             role="alert"
-            className="mb-6 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+            className="mb-6 flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
           >
             <CircleAlert className="mt-0.5 size-4 shrink-0" />
             <span className="flex-1">{pdfError}</span>
@@ -261,11 +277,11 @@ export default function AuditDashboard({ result, onBack }: AuditDashboardProps) 
           ))}
         </dl>
 
-        <div className={`mt-6 flex items-start gap-3 rounded-xl border p-4 ${verdict.box}`}>
+        <div className={`mt-6 flex items-start gap-3 rounded-lg border border-slate-200 border-l-4 bg-white p-4 ${verdict.box}`}>
           <verdict.Icon className={`mt-0.5 size-5 shrink-0 ${verdict.icon}`} />
           <div>
-            <p className="text-sm font-semibold">{verdict.title}</p>
-            <p className="mt-1 text-sm leading-relaxed opacity-90">{result.summary.verdict}</p>
+            <p className="text-sm font-semibold text-slate-900">{verdict.title}</p>
+            <p className="mt-1 text-sm leading-relaxed text-slate-600">{result.summary.verdict}</p>
           </div>
         </div>
 
@@ -278,14 +294,12 @@ export default function AuditDashboard({ result, onBack }: AuditDashboardProps) 
                 key={level}
                 type="button"
                 onClick={() => setFilter(active ? "all" : level)}
-                className={`flex items-center gap-3 rounded-xl border p-4 text-left transition ${
-                  active ? meta.counterActive : `${meta.counter} hover:brightness-95`
-                }`}
+                className={`flex items-center gap-3 rounded-lg p-4 text-left transition ${active ? meta.counterActive : meta.counter}`}
               >
-                <meta.Icon className="size-8" />
+                <meta.Icon className={`size-8 ${meta.icon}`} />
                 <span>
                   <span className="block text-2xl leading-none font-bold">{counts[level]}</span>
-                  <span className="mt-1 block text-xs font-medium">{meta.label}</span>
+                  <span className="mt-1 block text-xs font-medium text-slate-500">{meta.label}</span>
                 </span>
               </button>
             )
@@ -303,12 +317,12 @@ export default function AuditDashboard({ result, onBack }: AuditDashboardProps) 
                 onClick={() => setFilter(key)}
                 className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${
                   active
-                    ? "bg-slate-900 text-white shadow-sm"
-                    : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                    ? "bg-slate-900 text-white"
+                    : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                 }`}
               >
                 {label}
-                <span className={`ml-1.5 text-xs ${active ? "text-slate-300" : "text-slate-400"}`}>
+                <span className={`ml-1.5 text-xs ${active ? "text-slate-400" : "text-slate-400"}`}>
                   {count}
                 </span>
               </button>
@@ -322,7 +336,7 @@ export default function AuditDashboard({ result, onBack }: AuditDashboardProps) 
               <RiskCard key={risk.id} risk={risk} onOpen={setActiveRisk} />
             ))
           ) : (
-            <div className="rounded-xl border border-dashed border-slate-300 p-10 text-center text-sm text-slate-500">
+            <div className="rounded-lg border border-dashed border-slate-300 p-10 text-center text-sm text-slate-500">
               Нет карточек с этим уровнем риска.
             </div>
           )}

@@ -8,23 +8,24 @@ export interface LevelAccent {
 }
 
 // Цветовые акценты уровня риска, используемые панелью контекста цитаты.
+// Вызов-блок — белая карточка с тонкой рамкой и цветной линией слева.
 export const LEVEL_ACCENT: Record<RiskLevel, LevelAccent> = {
   red: {
     label: "Критический риск",
-    mark: "bg-red-200 text-red-950",
-    callout: "border-red-200 bg-red-50",
+    mark: "bg-red-100 text-red-900",
+    callout: "border border-slate-200 border-l-4 border-l-red-500 bg-white",
     dot: "bg-red-500",
   },
   yellow: {
     label: "Предупреждение",
-    mark: "bg-amber-200 text-amber-950",
-    callout: "border-amber-200 bg-amber-50",
+    mark: "bg-amber-100 text-amber-900",
+    callout: "border border-slate-200 border-l-4 border-l-amber-400 bg-white",
     dot: "bg-amber-400",
   },
   green: {
     label: "Безопасно",
-    mark: "bg-emerald-200 text-emerald-950",
-    callout: "border-emerald-200 bg-emerald-50",
+    mark: "bg-emerald-100 text-emerald-900",
+    callout: "border border-slate-200 border-l-4 border-l-emerald-500 bg-white",
     dot: "bg-emerald-500",
   },
 }
