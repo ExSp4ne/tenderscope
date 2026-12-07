@@ -18,7 +18,7 @@ export default function App() {
   const handleBack = useCallback(() => setAuditId(null), [])
 
   return (
-    <div className="min-h-screen bg-slate-50 font-sans text-slate-900 antialiased">
+    <div className="min-h-screen bg-(--bg) font-sans text-(--ink) antialiased">
       {result ? (
         <AuditDashboard result={result} onBack={() => setResult(null)} />
       ) : auditId ? (

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { CircleAlert, Clock, History, LoaderCircle } from "lucide-react"
+import { ChevronRight, CircleAlert, Clock, History, LoaderCircle } from "lucide-react"
 import { getAudit, listAudits } from "../api/audits"
 import { auditKey, loadHistory } from "../lib/historyStore"
 import type { AuditResult } from "../types/audit"
@@ -41,13 +41,16 @@ function toRow(audit: AuditResult, withSnapshot: boolean): HistoryRow {
 }
 
 function statusMeta(status: string): { label: string; className: string } {
-  if (status === "completed") return { label: "Готово", className: "bg-emerald-100 text-emerald-700" }
-  if (status === "failed") return { label: "Ошибка", className: "bg-red-100 text-red-700" }
-  return { label: "В обработке", className: "bg-amber-100 text-amber-700" }
+  if (status === "completed") return { label: "Готово", className: "bg-(--ok-mark) text-(--ok-ink)" }
+  if (status === "failed") return { label: "Ошибка", className: "bg-(--danger-mark) text-(--danger-ink)" }
+  return { label: "В обработке", className: "bg-(--warn-mark) text-(--warn-ink)" }
 }
+
+const PAGE_SIZE = 8
 
 export default function HistoryList({ onOpen }: HistoryListProps) {
   const [rows, setRows] = useState<HistoryRow[]>(() => loadHistory().map((a) => toRow(a, true)))
+  const [visible, setVisible] = useState(PAGE_SIZE)
   const [openingKey, setOpeningKey] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -85,7 +88,7 @@ export default function HistoryList({ onOpen }: HistoryListProps) {
       return
     }
     if (!row.fetchId) {
-      setError("Этот отчёт нельзя открыть напрямую — запустите проверку заново.")
+      setError("Этот отчёт больше недоступен. Запустите проверку заново.")
       return
     }
     setOpeningKey(row.key)
@@ -100,27 +103,29 @@ export default function HistoryList({ onOpen }: HistoryListProps) {
   }
 
   return (
-    <section className="mt-10 w-full">
-      <div className="mb-3 flex items-center gap-2 px-1">
-        <History className="size-4 text-slate-400" />
-        <h2 className="text-sm font-semibold text-slate-700">История проверок</h2>
-        <span className="text-xs text-slate-400">· последние закупки</span>
+    <section className="mt-8 w-full">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <History className="size-4 shrink-0 text-(--ink-5)" />
+          <h2 className="text-sm font-semibold text-(--ink)">Недавние проверки</h2>
+        </div>
+        <span className="text-xs tabular-nums text-(--ink-5)">{rows.length}</span>
       </div>
 
       {error && (
-        <div className="mb-3 flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
+        <div className="mb-3 flex items-center gap-2 rounded-md border border-(--danger-line) bg-(--danger-bg) px-3.5 py-2.5 text-sm text-(--danger-ink)">
           <CircleAlert className="size-4 shrink-0" />
           {error}
         </div>
       )}
 
       <ul className="space-y-2.5">
-        {rows.map((row) => {
+        {rows.slice(0, visible).map((row) => {
           const openable = row.snapshot !== undefined || row.status === "completed"
           const meta = statusMeta(row.status)
           const loading = openingKey === row.key
           const subtitle = [
-            row.tenderNumber || "Загруженный файл",
+            row.tenderNumber || "Загруженный документ",
             row.customer,
             row.lawType,
           ]
@@ -129,44 +134,47 @@ export default function HistoryList({ onOpen }: HistoryListProps) {
           const inner = (
             <>
               <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-2">
-                  <span className="truncate text-sm font-semibold text-slate-900">{row.title}</span>
-                  {openable ? (
-                    <span className="hidden rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500 sm:inline">
-                      открыть
-                    </span>
-                  ) : (
-                    <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium ${meta.className}`}>
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="truncate text-sm font-semibold text-(--ink)">{row.title}</span>
+                  {!openable && (
+                    <span className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium ${meta.className}`}>
                       {row.status === "completed" ? null : <Clock className="size-3" />}
                       {meta.label}
                     </span>
                   )}
                 </span>
-                <span className="mt-1 block truncate font-mono text-xs text-slate-400">
+                <span className="mt-1 line-clamp-2 text-xs text-(--ink-4) sm:truncate">
                   {subtitle}
                 </span>
               </span>
-              <span className="flex shrink-0 items-center gap-3">
+              <span className="flex shrink-0 items-center justify-between gap-3 sm:justify-end">
                 {(row.redCount > 0 || row.yellowCount > 0) && (
                   <span className="flex items-center gap-1.5 text-xs font-medium">
                     {row.redCount > 0 && (
-                      <span className="flex items-center gap-1 text-red-600">
+                      <span className="flex items-center gap-1 text-(--danger-icon)">
                         <span className="size-2 rounded-full bg-red-500" />
                         {row.redCount}
                       </span>
                     )}
                     {row.yellowCount > 0 && (
-                      <span className="flex items-center gap-1 text-amber-600">
+                      <span className="flex items-center gap-1 text-(--warn-icon)">
                         <span className="size-2 rounded-full bg-amber-400" />
                         {row.yellowCount}
                       </span>
                     )}
                   </span>
                 )}
-                <span className="w-28 text-right text-sm font-semibold text-slate-700">
+                <span className="text-sm font-semibold whitespace-nowrap text-(--ink-2) tabular-nums">
                   {row.price > 0 ? formatPrice(row.price) : "—"}
                 </span>
-                {loading && <LoaderCircle className="size-4 animate-spin text-blue-600" />}
+                {loading ? (
+                  <LoaderCircle className="size-4 animate-spin text-(--accent-ink)" />
+                ) : openable ? (
+                  <span className="inline-flex items-center gap-0.5 text-(--accent-ink)">
+                    <span className="hidden text-xs font-semibold sm:inline">Открыть</span>
+                    <ChevronRight className="size-4" />
+                  </span>
+                ) : null}
               </span>
             </>
           )
@@ -177,13 +185,12 @@ export default function HistoryList({ onOpen }: HistoryListProps) {
                 <button
                   type="button"
                   onClick={() => void open(row)}
-                  disabled={loading}
-                  className="flex w-full items-center gap-3 rounded-md border border-slate-200 bg-white px-4 py-3 text-left transition hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-70"
+                  className="flex w-full flex-col gap-2.5 rounded-md border border-(--line) bg-(--surface) px-4 py-3 text-left transition hover:border-(--line-strong) hover:bg-(--muted-soft) sm:flex-row sm:items-center sm:gap-3"
                 >
                   {inner}
                 </button>
               ) : (
-                <div className="flex w-full items-center gap-3 rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-left opacity-80">
+                <div className="flex w-full flex-col gap-2.5 rounded-md border border-(--line) bg-(--muted-soft) px-4 py-3 text-left opacity-80 sm:flex-row sm:items-center sm:gap-3">
                   {inner}
                 </div>
               )}
@@ -191,6 +198,32 @@ export default function HistoryList({ onOpen }: HistoryListProps) {
           )
         })}
       </ul>
+
+      {rows.length > PAGE_SIZE && (
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+          <span className="text-xs text-(--ink-5)">
+            Показано {Math.min(visible, rows.length)} из {rows.length}
+          </span>
+          {rows.length > visible && (
+            <button
+              type="button"
+              onClick={() => setVisible((v) => v + PAGE_SIZE)}
+              className="rounded-md px-3 py-1.5 text-sm font-medium text-(--accent-ink) transition hover:bg-(--muted)"
+            >
+              Показать ещё
+            </button>
+          )}
+          {visible > PAGE_SIZE && (
+            <button
+              type="button"
+              onClick={() => setVisible(PAGE_SIZE)}
+              className="rounded-md px-3 py-1.5 text-sm font-medium text-(--ink-4) transition hover:bg-(--muted)"
+            >
+              Свернуть
+            </button>
+          )}
+        </div>
+      )}
     </section>
   )
 }

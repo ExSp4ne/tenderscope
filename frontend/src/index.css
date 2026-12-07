@@ -1,11 +1,129 @@
 @import "tailwindcss";
 
-@keyframes ts-slide-in {
+/*
+ * Цветовые токены интерфейса. Светлая тема — значения по умолчанию,
+ * тёмная включается классом .dark на <html> (см. ThemeToggle и script в index.html).
+ */
+:root {
+  color-scheme: light;
+
+  --bg: #fafafa;
+  --surface: #ffffff;
+  --muted: #f5f5f5;
+  --muted-soft: #fafafa;
+  --hover: #f5f5f5;
+  --line: #e5e5e5;
+  --line-strong: #d4d4d4;
+  --line-soft: #f5f5f5;
+
+  --ink: #171717;
+  --ink-1: #262626;
+  --ink-2: #404040;
+  --ink-3: #525252;
+  --ink-4: #737373;
+  --ink-5: #a3a3a3;
+
+  --accent: #1e3a8a;
+  --accent-hover: #1e40af;
+  --accent-strong: #3b82f6;
+  --accent-line: #60a5fa;
+  --accent-line-soft: #bfdbfe;
+  --accent-ring: #dbeafe;
+  --accent-soft: #eff6ff;
+  --accent-ink: #1d4ed8;
+
+  --danger-bg: #fef2f2;
+  --danger-mark: #fee2e2;
+  --danger-line: #fecaca;
+  --danger-line-strong: #f87171;
+  --danger-ring: #fee2e2;
+  --danger-icon: #dc2626;
+  --danger-ink: #b91c1c;
+  --danger-strong: #7f1d1d;
+
+  --warn-bg: #fffbeb;
+  --warn-mark: #fef3c7;
+  --warn-line: #fde68a;
+  --warn-line-strong: #fcd34d;
+  --warn-highlight: #fbbf24;
+  --warn-icon: #d97706;
+  --warn-ink: #92400e;
+  --warn-strong: #78350f;
+  --warn-solid: #d97706;
+  --warn-solid-hover: #b45309;
+
+  --ok-bg: #ecfdf5;
+  --ok-mark: #d1fae5;
+  --ok-line: #d1fae5;
+  --ok-icon: #059669;
+  --ok-ink: #047857;
+  --ok-strong: #064e3b;
+}
+
+.dark {
+  color-scheme: dark;
+
+  --bg: #0a0a0a;
+  --surface: #171717;
+  --muted: #262626;
+  --muted-soft: #1f1f1f;
+  --hover: #262626;
+  --line: #2e2e2e;
+  --line-strong: #404040;
+  --line-soft: #1f1f1f;
+
+  --ink: #fafafa;
+  --ink-1: #ededed;
+  --ink-2: #d4d4d4;
+  --ink-3: #c0c0c0;
+  --ink-4: #a3a3a3;
+  --ink-5: #8a8a8a;
+
+  --accent: #1d4ed8;
+  --accent-hover: #2563eb;
+  --accent-strong: #60a5fa;
+  --accent-line: #3b82f6;
+  --accent-line-soft: #1e40af;
+  --accent-ring: rgba(59, 130, 246, 0.3);
+  --accent-soft: rgba(37, 99, 235, 0.15);
+  --accent-ink: #93c5fd;
+
+  --danger-bg: rgba(239, 68, 68, 0.12);
+  --danger-mark: rgba(239, 68, 68, 0.35);
+  --danger-line: rgba(239, 68, 68, 0.35);
+  --danger-line-strong: #f87171;
+  --danger-ring: rgba(248, 113, 113, 0.25);
+  --danger-icon: #f87171;
+  --danger-ink: #fca5a5;
+  --danger-strong: #fecaca;
+
+  --warn-bg: rgba(245, 158, 11, 0.12);
+  --warn-mark: rgba(245, 158, 11, 0.32);
+  --warn-line: rgba(245, 158, 11, 0.35);
+  --warn-line-strong: rgba(245, 158, 11, 0.5);
+  --warn-highlight: #d97706;
+  --warn-icon: #fbbf24;
+  --warn-ink: #fcd34d;
+  --warn-strong: #fde68a;
+  --warn-solid: #b45309;
+  --warn-solid-hover: #92400e;
+
+  --ok-bg: rgba(16, 185, 129, 0.12);
+  --ok-mark: rgba(16, 185, 129, 0.35);
+  --ok-line: rgba(16, 185, 129, 0.35);
+  --ok-icon: #34d399;
+  --ok-ink: #6ee7b7;
+  --ok-strong: #a7f3d0;
+}
+
+@keyframes ts-modal-pop {
   from {
-    transform: translateX(100%);
+    opacity: 0;
+    transform: scale(0.97) translateY(6px);
   }
   to {
-    transform: translateX(0);
+    opacity: 1;
+    transform: scale(1) translateY(0);
   }
 }
 
@@ -18,8 +136,8 @@
   }
 }
 
-.ts-slide-in {
-  animation: ts-slide-in 0.22s ease-out;
+.ts-modal-pop {
+  animation: ts-modal-pop 0.18s ease-out;
 }
 
 .ts-fade-in {

@@ -12,20 +12,20 @@ export interface LevelAccent {
 export const LEVEL_ACCENT: Record<RiskLevel, LevelAccent> = {
   red: {
     label: "Критический риск",
-    mark: "bg-red-100 text-red-900",
-    callout: "border border-slate-200 border-l-4 border-l-red-500 bg-white",
+    mark: "bg-(--danger-mark) text-(--danger-strong)",
+    callout: "border border-(--line) border-l-4 border-l-red-500 bg-(--surface)",
     dot: "bg-red-500",
   },
   yellow: {
     label: "Предупреждение",
-    mark: "bg-amber-100 text-amber-900",
-    callout: "border border-slate-200 border-l-4 border-l-amber-400 bg-white",
+    mark: "bg-(--warn-mark) text-(--warn-strong)",
+    callout: "border border-(--line) border-l-4 border-l-amber-400 bg-(--surface)",
     dot: "bg-amber-400",
   },
   green: {
     label: "Безопасно",
-    mark: "bg-emerald-100 text-emerald-900",
-    callout: "border border-slate-200 border-l-4 border-l-emerald-500 bg-white",
+    mark: "bg-(--ok-mark) text-(--ok-strong)",
+    callout: "border border-(--line) border-l-4 border-l-emerald-500 bg-(--surface)",
     dot: "bg-emerald-500",
   },
 }

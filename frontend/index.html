@@ -4,7 +4,18 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <title>TenderScope — светофор рисков закупок</title>
+    <script>
+      // Тема применяем до первой отрисовки, чтобы не было белой вспышки.
+      (function () {
+        var stored = null
+        try { stored = localStorage.getItem("ts-theme") } catch (e) {}
+        var dark = stored ? stored === "dark" : matchMedia("(prefers-color-scheme: dark)").matches
+        if (dark) document.documentElement.classList.add("dark")
+        document.documentElement.style.colorScheme = dark ? "dark" : "light"
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>
