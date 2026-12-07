@@ -106,11 +106,11 @@ export default function QuoteContextPanel({ auditId, risk, onClose }: QuoteConte
         role="dialog"
         aria-modal="true"
         aria-label="Контекст цитаты в документе"
-        className="ts-slide-in fixed inset-y-0 right-0 z-50 flex w-full max-w-xl flex-col border-l border-slate-200 bg-white shadow-xl"
+        className="ts-slide-in fixed inset-y-0 right-0 z-50 flex w-full max-w-xl flex-col border-l border-slate-200 bg-white"
       >
         <header className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-700">
               <ScanSearch className="size-5" />
             </span>
             <div className="min-w-0">
@@ -126,7 +126,7 @@ export default function QuoteContextPanel({ auditId, risk, onClose }: QuoteConte
             type="button"
             onClick={onClose}
             aria-label="Закрыть панель"
-            className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+            className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
           >
             <PanelRightClose className="size-4" />
             <span className="hidden sm:inline">Закрыть</span>
@@ -134,7 +134,7 @@ export default function QuoteContextPanel({ auditId, risk, onClose }: QuoteConte
         </header>
 
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5">
-          <div className={`rounded-xl border p-4 ${accent.callout}`}>
+          <div className={`rounded-md border p-4 ${accent.callout}`}>
             <div className="flex items-center gap-2">
               <span className={`flex size-2.5 rounded-full ${accent.dot}`} />
               <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
@@ -182,7 +182,7 @@ export default function QuoteContextPanel({ auditId, risk, onClose }: QuoteConte
           )}
 
           {status === "fallback" && (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <div className="rounded-md border border-slate-200 bg-slate-50 p-4">
               <div className="flex items-start gap-2.5">
                 <CircleAlert className="mt-0.5 size-4 shrink-0 text-slate-400" />
                 <div className="text-sm leading-relaxed text-slate-600">
@@ -194,7 +194,7 @@ export default function QuoteContextPanel({ auditId, risk, onClose }: QuoteConte
                   </p>
                 </div>
               </div>
-              <blockquote className="mt-3 rounded-lg border border-slate-200 bg-white p-3 text-sm leading-relaxed text-slate-700">
+              <blockquote className="mt-3 rounded-md border border-slate-200 bg-white p-3 text-sm leading-relaxed text-slate-700">
                 <mark className={`rounded px-0.5 font-semibold text-slate-900 ${accent.mark}`}>
                   «{risk.quote}»
                 </mark>

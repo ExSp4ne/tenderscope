@@ -108,7 +108,7 @@ export default function HistoryList({ onOpen }: HistoryListProps) {
       </div>
 
       {error && (
-        <div className="mb-3 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
+        <div className="mb-3 flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
           <CircleAlert className="size-4 shrink-0" />
           {error}
         </div>
@@ -132,11 +132,11 @@ export default function HistoryList({ onOpen }: HistoryListProps) {
                 <span className="flex items-center gap-2">
                   <span className="truncate text-sm font-semibold text-slate-900">{row.title}</span>
                   {openable ? (
-                    <span className="hidden rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500 sm:inline">
+                    <span className="hidden rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500 sm:inline">
                       открыть
                     </span>
                   ) : (
-                    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${meta.className}`}>
+                    <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium ${meta.className}`}>
                       {row.status === "completed" ? null : <Clock className="size-3" />}
                       {meta.label}
                     </span>
@@ -178,12 +178,12 @@ export default function HistoryList({ onOpen }: HistoryListProps) {
                   type="button"
                   onClick={() => void open(row)}
                   disabled={loading}
-                  className="flex w-full items-center gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 text-left shadow-sm transition hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-70"
+                  className="flex w-full items-center gap-3 rounded-md border border-slate-200 bg-white px-4 py-3 text-left transition hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-70"
                 >
                   {inner}
                 </button>
               ) : (
-                <div className="flex w-full items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-left opacity-80">
+                <div className="flex w-full items-center gap-3 rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-left opacity-80">
                   {inner}
                 </div>
               )}

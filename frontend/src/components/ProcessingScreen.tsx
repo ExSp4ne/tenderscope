@@ -79,10 +79,10 @@ export default function ProcessingScreen({ auditId, onComplete, onBack }: Proces
 
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-4 py-12">
-      <div className="w-full rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
+      <div className="w-full rounded-md border border-slate-200 bg-white p-8">
         {error ? (
           <div className="flex flex-col items-center text-center">
-            <span className="flex size-14 items-center justify-center rounded-full bg-red-100 text-red-600">
+            <span className="flex size-14 items-center justify-center rounded-md bg-red-100 text-red-600">
               <AlertTriangle className="size-7" />
             </span>
             <h2 className="mt-5 text-lg font-bold text-slate-900">Проверка прервалась</h2>
@@ -91,14 +91,14 @@ export default function ProcessingScreen({ auditId, onComplete, onBack }: Proces
               <button
                 type="button"
                 onClick={onBack}
-                className="flex-1 rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 active:scale-[.98]"
+                className="flex-1 rounded-md border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 active:scale-[.98]"
               >
                 Назад
               </button>
               <button
                 type="button"
                 onClick={retry}
-                className="flex-1 rounded-lg bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-700 active:scale-[.98]"
+                className="flex-1 rounded-md bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-700 active:scale-[.98]"
               >
                 Попробовать снова
               </button>
@@ -106,7 +106,7 @@ export default function ProcessingScreen({ auditId, onComplete, onBack }: Proces
           </div>
         ) : (
           <div className="flex flex-col items-center text-center">
-            <span className="flex size-14 items-center justify-center rounded-full bg-slate-100 text-slate-600">
+            <span className="flex size-14 items-center justify-center rounded-md bg-slate-100 text-slate-600">
               <LoaderCircle className="size-7 animate-spin" />
             </span>
             <h2 className="mt-5 text-lg font-bold text-slate-900">Проверяем контракт</h2>
@@ -119,7 +119,7 @@ export default function ProcessingScreen({ auditId, onComplete, onBack }: Proces
                 return (
                   <li
                     key={step.title}
-                    className={`flex items-start gap-3 rounded-lg border px-4 py-3.5 transition ${
+                    className={`flex items-start gap-3 rounded-md border px-4 py-3.5 transition ${
                       active
                         ? "border-blue-200 bg-blue-50/50"
                         : done
@@ -128,7 +128,7 @@ export default function ProcessingScreen({ auditId, onComplete, onBack }: Proces
                     }`}
                   >
                     <span
-                      className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full ${
+                      className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md ${
                         done
                           ? "bg-emerald-500 text-white"
                           : active
@@ -166,7 +166,7 @@ export default function ProcessingScreen({ auditId, onComplete, onBack }: Proces
             <button
               type="button"
               onClick={onBack}
-              className="mt-7 inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
+              className="mt-7 inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
             >
               <ArrowLeft className="size-4" />
               Отменить и выйти
