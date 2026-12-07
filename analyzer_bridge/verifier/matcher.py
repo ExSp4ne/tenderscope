@@ -34,6 +34,23 @@ def verify_quote(quote: str, chunk_text: str) -> bool:
     return bool(norm_quote) and norm_quote in norm_chunk
 
 
+def locate_quote(quote: str, chunk: dict) -> tuple[int, str]:
+    page, clause = chunk["page"], chunk["clause"]
+    source = chunk["text"]
+    position = source.find(quote)
+    literal = position >= 0
+    if not literal:
+        position = normalize_for_match(source).find(normalize_for_match(quote))
+    for offset, candidate_page, candidate_clause in chunk.get("locations", ()):
+        if not literal and offset:
+            prefix = normalize_for_match(source[:offset])
+            offset = len(prefix) + bool(prefix)
+        if offset > position:
+            break
+        page, clause = candidate_page, candidate_clause
+    return page, clause
+
+
 def verify_and_format_risk(raw_risk: dict, chunk: dict, risk_index: int) -> dict | None:
     if not isinstance(raw_risk, dict):
         return None
@@ -52,6 +69,7 @@ def verify_and_format_risk(raw_risk: dict, chunk: dict, risk_index: int) -> dict
         )
         return None
 
+    page, clause = locate_quote(quote, chunk)
     return {
         "id": f"r-{risk_index}",
         "category": category,
@@ -60,8 +78,8 @@ def verify_and_format_risk(raw_risk: dict, chunk: dict, risk_index: int) -> dict
         "description": str(raw_risk.get("description", "")).strip(),
         "recommendation": str(raw_risk.get("recommendation", "")).strip(),
         "quote": quote,
-        "pageNumber": int(chunk["page"]),
-        "clauseNumber": str(chunk["clause"]),
+        "pageNumber": int(page),
+        "clauseNumber": str(clause),
     }
 
 
