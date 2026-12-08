@@ -20,19 +20,20 @@ import (
 type createAuditRequest struct {
 	TenderNumber string `json:"tenderNumber"`
 	FilePath     string `json:"filePath"`
+	FileName     string `json:"filename"`
 	LawType      string `json:"lawType"`
 }
 
 var reTenderNumber = regexp.MustCompile(`^(\d{19}|\d{11})$`)
 
 // Create — POST /api/audits.
-// Тело: {"tenderNumber": "..."} ИЛИ {"filePath": "...", "lawType": "44-ФЗ"}.
+// Тело: {"tenderNumber": "..."} ИЛИ {"filePath": "...", "lawType": "44-ФЗ", "filename": "..." (необязательно)}.
 // Создаёт закупку и проверку (processing), запускает фоновый анализ и сразу отвечает 202.
 func (h *Audits) Create(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var req createAuditRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ожидается JSON вида {\"tenderNumber\": \"...\"} или {\"filePath\": \"...\", \"lawType\": \"44-ФЗ\"}"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ожидается JSON с tenderNumber или с filePath и lawType (filename необязательно)"})
 		return
 	}
 	req.TenderNumber = strings.TrimSpace(req.TenderNumber)
@@ -77,7 +78,12 @@ func (h *Audits) Create(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		filePath = path
-		tender.Title = filepath.Base(path) // метаданных ЕИС у загруженного файла нет
+		filename, err := uploadedFilename(req.FileName, path)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		tender.Title = filename // исходное имя из multipart-заголовка, не техническое имя на диске
 		tender.LawType = req.LawType
 	}
 	tender.FilePath = &filePath
@@ -101,6 +107,22 @@ func (h *Audits) Create(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Location", "/api/audits/"+audit.ID)
 	writeJSON(w, http.StatusAccepted, map[string]string{"id": audit.ID, "status": "processing"})
+}
+
+// uploadedFilename выбирает отображаемое имя файла, переданное после POST /api/upload.
+// Для старых клиентов без filename сохраняется прежнее поведение.
+func uploadedFilename(original, filePath string) (string, error) {
+	if strings.TrimSpace(original) == "" {
+		return filepath.Base(filePath), nil
+	}
+	name := filepath.Base(strings.ReplaceAll(original, `\`, "/"))
+	if name == "" || name == "." || len(name) > 255 || strings.ContainsAny(name, "\x00\r\n") {
+		return "", errors.New("имя файла должно содержать от 1 до 255 байт")
+	}
+	if !strings.EqualFold(filepath.Ext(name), filepath.Ext(filePath)) {
+		return "", errors.New("расширение имени файла не совпадает с загруженным файлом")
+	}
+	return name, nil
 }
 
 type downloadResult struct {

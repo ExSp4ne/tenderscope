@@ -8,9 +8,9 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
-	"strings"
 
 	"tenderscope/backend/core/demo"
 	"tenderscope/backend/core/handlers"
@@ -21,7 +21,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 )
-
 
 func mountStatic(r chi.Router, staticDir string) {
 	indexPath := filepath.Join(staticDir, "index.html")
@@ -39,7 +38,6 @@ func mountStatic(r chi.Router, staticDir string) {
 		http.ServeFile(w, r, indexPath)
 	})
 }
-
 
 func cors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -125,6 +123,7 @@ func main() {
 
 	r := chi.NewRouter()
 	r.Use(cors)
+	r.Get("/api/health", handlers.Health(db))
 	r.Get("/api/audits", audits.List)
 	r.Post("/api/audits", audits.Create)
 	r.Get("/api/audits/{id}", audits.Get)

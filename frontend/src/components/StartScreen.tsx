@@ -16,6 +16,7 @@ import { DEMO_AUDITS } from "../mocks/demos"
 import type { AuditResult, RiskLevel } from "../types/audit"
 
 const ALLOWED_EXTENSIONS = [".pdf", ".docx"]
+const MAX_FILE_SIZE = 25 * 1024 * 1024
 const LAW_TYPES: LawType[] = ["44-ФЗ", "223-ФЗ"]
 
 // Акцент у карточек демо: тонкая цветная линия слева, уровень риска читается по цвету.
@@ -130,12 +131,16 @@ export default function StartScreen({ onResult, onAudit }: StartScreenProps) {
       setError("Сначала выберите файл контракта — PDF или DOCX.")
       return
     }
+    if (file.size > MAX_FILE_SIZE) {
+      setError("Размер файла превышает максимально допустимые 25 МБ.")
+      return
+    }
     setBusy("file")
     setError(null)
     setEisUnavailable(false)
     try {
-      const { path } = await uploadContract(file)
-      const { id } = await startAuditByFile(path, lawType)
+      const { path, filename } = await uploadContract(file)
+      const { id } = await startAuditByFile(path, lawType, filename)
       onAudit(id)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Не удалось запустить проверку документа.")
@@ -324,7 +329,7 @@ export default function StartScreen({ onResult, onAudit }: StartScreenProps) {
               <span className="hidden sm:inline">Перетащите файл сюда или нажмите, чтобы выбрать</span>
             </span>
             <span className="mt-1 text-xs text-(--ink-5)">
-              PDF или DOCX до 30 МБ · проверяем по {lawType}
+              PDF или DOCX до 25 МБ · проверяем по {lawType}
             </span>
           </label>
 
