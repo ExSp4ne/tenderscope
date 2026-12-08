@@ -14,6 +14,9 @@ class FakePage:
     def extract_tables(self):
         return []
 
+    def find_tables(self):
+        return []
+
 
 class TestScanPDFDetector(unittest.TestCase):
     def test_empty_pdf_detected_as_scan(self):
