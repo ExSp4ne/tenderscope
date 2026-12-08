@@ -6,6 +6,8 @@ from docx import Document
 from docx.table import Table
 from docx.text.paragraph import Paragraph
 
+from .noise import is_blank_specification
+
 DOCX_PAGE_MIN_CHARS = 2500
 DOCX_PAGE_MAX_CHARS = 3000
 PDF_SCAN_MIN_AVG_CHARS = 50
@@ -31,16 +33,16 @@ def format_docx_table(table):
         cells = []
         seen = set()
         for cell in row.cells:
-            cell_id = id(cell._tc)
+            cell_id = cell._tc
             if cell_id in seen:
                 continue
             seen.add(cell_id)
             value = normalize_line(cell.text.replace("\n", " "))
-            if value:
-                cells.append(value)
-        if cells:
-            rows.append(" | ".join(cells))
-    return "\n".join(rows)
+            cells.append(value)
+        rows.append(cells)
+    if is_blank_specification(rows):
+        return ""
+    return "\n".join(" | ".join(filter(None, row)) for row in rows if any(row))
 
 
 def read_docx(path):
@@ -94,25 +96,40 @@ def read_pdf(path):
     with pdfplumber.open(str(path)) as pdf:
         for page_number, page in enumerate(pdf.pages, start=1):
             lines = []
-            for raw_line in (page.extract_text() or "").splitlines():
+            original_text = page.extract_text() or ""
+            tables = page.find_tables()
+            ignored_boxes = []
+            retained_tables = []
+            for table in tables:
+                rows = [[normalize_line((cell or "").replace("\n", " ")) for cell in row]
+                        for row in table.extract()]
+                if is_blank_specification(rows):
+                    ignored_boxes.append(table.bbox)
+                else:
+                    retained_tables.append(rows)
+
+            def outside_blank_tables(obj):
+                if obj["object_type"] != "char":
+                    return True
+                x = (obj["x0"] + obj["x1"]) / 2
+                y = (obj["top"] + obj["bottom"]) / 2
+                return not any(x0 <= x <= x1 and top <= y <= bottom
+                               for x0, top, x1, bottom in ignored_boxes)
+
+            source = page.filter(outside_blank_tables).extract_text() if ignored_boxes else original_text
+            for raw_line in (source or "").splitlines():
                 line = normalize_line(raw_line)
                 if line:
                     lines.append(line)
-            for table in page.extract_tables() or []:
-                for row in table:
-                    if not row:
-                        continue
-                    cells = [
-                        normalize_line(str(cell).replace("\n", " "))
-                        for cell in row
-                        if cell and normalize_line(str(cell))
-                    ]
+            for rows in retained_tables:
+                for row in rows:
+                    cells = list(filter(None, row))
                     if len(cells) > 1:
                         row_line = " | ".join(cells)
                         if row_line not in lines:
                             lines.append(row_line)
             page_text = "\n".join(lines)
-            all_page_texts.append(page_text)
+            all_page_texts.append(original_text)
             if lines:
                 pages.append({"page": page_number, "text": page_text})
 

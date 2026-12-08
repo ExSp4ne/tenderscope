@@ -17,6 +17,10 @@ CARD = {"category": "payment", "level": "red", "title": "Отсрочка опл
         "recommendation": "Проверить срок.", "exact_quote": QUOTE}
 
 
+def response(*cards):
+    return json.dumps({"risks": cards})
+
+
 class BatchTests(unittest.TestCase):
     def test_filter_boundaries_and_mixed_text(self):
         self.assertFalse(analyzer.should_analyze("я" * 59))
@@ -32,9 +36,8 @@ class BatchTests(unittest.TestCase):
 
     @patch.object(analyzer, "query_model")
     def test_retry_skip_and_continue(self, query):
-        valid = json.dumps(CARD)
-        green = json.dumps({"category": "delivery", "level": "green", "title": "",
-                            "description": "", "recommendation": "", "exact_quote": ""})
+        valid = response(CARD)
+        green = response()
         query.side_effect = [None, "[]", "```json", valid, green]
         with self.assertLogs(analyzer.LOGGER, level="INFO") as logs:
             cards = analyzer.analyze_chunks([{"text": ""}, CHUNK, CHUNK, CHUNK], "223-ФЗ")
@@ -47,6 +50,17 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(prompts[1], prompts[0] + analyzer.RETRY_NOTE)
         self.assertEqual(prompts[2], prompts[0])
         self.assertTrue(all(call.args[1:] == ("223-ФЗ", QUOTE) for call in query.call_args_list))
+
+    @patch.object(analyzer, "query_model")
+    def test_returns_multiple_cards_from_one_chunk(self, query):
+        second = {**CARD, "category": "fines", "exact_quote": "Пеня составляет 10% за день."}
+        neutral = {**CARD, "level": "green", "exact_quote": ""}
+        query.return_value = response(neutral, CARD, second)
+        chunk = {**CHUNK, "text": QUOTE + "\n" + second["exact_quote"]}
+        cards = analyzer.analyze_chunks([chunk], "223-ФЗ")
+        self.assertEqual([card["exact_quote"] for card in cards], [QUOTE, second["exact_quote"]])
+        self.assertEqual([card["chunk_index"] for card in cards], [0, 0])
+        query.assert_called_once()
 
     def test_metrics_do_not_normalize_exact_quotes_or_double_count(self):
         source = {**CHUNK, "text": QUOTE.replace("90 дней", "90\nдней")}
@@ -62,15 +76,15 @@ class BatchTests(unittest.TestCase):
         for level in ("yellow", "red"):
             for field in ("title", "description", "recommendation", "exact_quote"):
                 with self.subTest(level=level, field=field), self.assertRaisesRegex(ValueError, f"Empty risk field: {field}"):
-                    analyzer.parse_card(json.dumps({**CARD, "level": level, field: ""}))
+                    analyzer.parse_cards(response({**CARD, "level": level, field: ""}))
 
     def test_parse_card_unwraps_markdown_fence(self):
-        payload = json.dumps(CARD)
-        self.assertEqual(analyzer.parse_card(f" \r\n```json\r\n{payload}\r\n```\n"), CARD)
+        payload = response(CARD)
+        self.assertEqual(analyzer.parse_cards(f" \r\n```json\r\n{payload}\r\n```\n"), [CARD])
         with self.assertRaises(ValueError):
-            analyzer.parse_card(f"```json\n{payload}\n```\nExtra text")
+            analyzer.parse_cards(f"```json\n{payload}\n```\nExtra text")
 
-    @patch.object(analyzer, "query_model", return_value=json.dumps(CARD))
+    @patch.object(analyzer, "query_model", return_value=response(CARD))
     def test_analyzer_recovers_literal_source_quote(self, query):
         source = QUOTE.replace("90 дней", "90\nдней").replace("после подписания", "после  подписания")
         cards = analyzer.analyze_chunks([{**CHUNK, "text": source}], "223-ФЗ")
@@ -90,7 +104,7 @@ class BatchTests(unittest.TestCase):
         scale_row = scale.splitlines()[-1]
         cases = [(scale, scale_row), (cap, cap), (cap + "\n" + penalty, penalty),
                  (cap + "\n" + penalty, cap + "\n" + penalty), (scale.replace("5000", "8000"), scale_row)]
-        query.side_effect = [json.dumps({**CARD, "category": "fines", "exact_quote": quote}) for _, quote in cases]
+        query.side_effect = [response({**CARD, "category": "fines", "exact_quote": quote}) for _, quote in cases]
         cards = analyzer.analyze_chunks([{**CHUNK, "text": text} for text, _ in cases], "44-ФЗ")
         self.assertEqual([card["chunk_index"] for card in cards], [2, 3, 4])
 

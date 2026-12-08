@@ -12,9 +12,11 @@ import sys
 from urllib.error import HTTPError
 
 if __package__:
-    from .inference.client import FIELDS, PROMPT_PATH, query_model, unique_keys
+    from .inference.analyzer import parse_cards
+    from .inference.client import PROMPT_PATH, query_model
 else:
-    from inference.client import FIELDS, PROMPT_PATH, query_model, unique_keys
+    from inference.analyzer import parse_cards
+    from inference.client import PROMPT_PATH, query_model
 
 
 QUOTE = "Оплата производится в течение 60 рабочих дней с даты подписания акта."
@@ -22,11 +24,10 @@ FRAGMENT = f"4.3. {QUOTE}"
 
 
 def validate(raw):
-    result = json.loads(raw, object_pairs_hook=unique_keys)
-    if not isinstance(result, dict) or result.keys() != FIELDS:
-        raise ValueError("Expected one JSON object with exactly the six risk fields")
-    if any(not isinstance(value, str) or not value.strip() for value in result.values()):
-        raise ValueError("Expected nonempty string values in all fields")
+    cards = parse_cards(raw)
+    if len(cards) != 1:
+        raise ValueError("Expected one risk in the sample")
+    result = cards[0]
     if result["category"] != "payment" or result["level"] != "red":
         raise ValueError("Expected category=payment and level=red")
     if len(result["title"].split()) > 6:
