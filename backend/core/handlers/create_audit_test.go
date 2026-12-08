@@ -96,6 +96,63 @@ func TestCreateByFilePath(t *testing.T) {
 	}
 }
 
+func TestCreateByFilePathPreservesOriginalFilename(t *testing.T) {
+	h, _, r, root := setup(t)
+	technicalName := filepath.Join(root, "uploads", "1733660000000_ab12cd34.docx")
+	if err := os.WriteFile(technicalName, []byte("PK"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	body, err := json.Marshal(map[string]string{
+		"filePath": technicalName,
+		"filename": "01_delayed_payment.docx",
+		"lawType":  "44-ФЗ",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := post(r, string(body))
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	var response map[string]string
+	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+
+	got := httptest.NewRecorder()
+	r.ServeHTTP(got, httptest.NewRequest(http.MethodGet, "/api/audits/"+response["id"], nil))
+	var result auditResponse
+	if err := json.Unmarshal(got.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if got.Code != http.StatusOK || result.Title != "01_delayed_payment.docx" {
+		t.Fatalf("GET title = %q, status %d, body %s", result.Title, got.Code, got.Body)
+	}
+
+	list := httptest.NewRecorder()
+	r.ServeHTTP(list, httptest.NewRequest(http.MethodGet, "/api/audits", nil))
+	var history []auditListItem
+	if err := json.Unmarshal(list.Body.Bytes(), &history); err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != 1 || history[0].Title != "01_delayed_payment.docx" {
+		t.Fatalf("history does not contain original filename: %+v", history)
+	}
+
+	audit, err := h.Repos.Audits.GetByID(context.Background(), response["id"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	tender, err := h.Repos.Tenders.GetByID(context.Background(), audit.TenderID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tender.Title != "01_delayed_payment.docx" {
+		t.Fatalf("stored title = %q", tender.Title)
+	}
+}
+
 func TestCreateByTenderNumber(t *testing.T) {
 	h, fr, r, root := setup(t)
 	dl := filepath.Join(root, "tmp", "0373200009324000123", "contract.docx")

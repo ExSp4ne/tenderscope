@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"tenderscope/backend/core/storage"
 )
 
 func sampleReport(nRisks int) Report {
@@ -56,5 +58,16 @@ func TestGenerate_ProducesPDF(t *testing.T) {
 func TestGenerate_NoRisks(t *testing.T) {
 	if _, err := Generate(sampleReport(0)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestReportFromStorageUsesOriginalUploadedFilename(t *testing.T) {
+	report := reportFromStorage(
+		&storage.Audit{CreatedAt: time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)},
+		&storage.Tender{Title: "01_delayed_payment.docx"},
+		nil,
+	)
+	if report.Title != "01_delayed_payment.docx" {
+		t.Fatalf("PDF report title = %q", report.Title)
 	}
 }

@@ -62,10 +62,10 @@ async function request<T>(path: string, init: RequestInit = {}, timeoutMs = DEFA
   }
 }
 
-export function uploadContract(file: File): Promise<{ path: string }> {
+export function uploadContract(file: File): Promise<{ path: string; filename: string }> {
   const form = new FormData()
   form.append("file", file)
-  return request<{ path: string }>("/api/upload", { method: "POST", body: form }, UPLOAD_TIMEOUT_MS)
+  return request<{ path: string; filename: string }>("/api/upload", { method: "POST", body: form }, UPLOAD_TIMEOUT_MS)
 }
 
 export function startAuditByNumber(tenderNumber: string): Promise<{ id: string }> {
@@ -80,13 +80,13 @@ export function startAuditByNumber(tenderNumber: string): Promise<{ id: string }
   )
 }
 
-export function startAuditByFile(filePath: string, lawType: LawType): Promise<{ id: string }> {
+export function startAuditByFile(filePath: string, lawType: LawType, filename: string): Promise<{ id: string }> {
   return request<{ id: string }>(
     "/api/audits",
     {
       method: "POST",
       headers: JSON_HEADERS,
-      body: JSON.stringify({ filePath, lawType }),
+      body: JSON.stringify({ filePath, lawType, filename }),
     },
     START_AUDIT_TIMEOUT_MS,
   )
