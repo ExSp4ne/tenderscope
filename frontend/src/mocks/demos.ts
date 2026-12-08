@@ -178,7 +178,7 @@ export const DEMO_AUDITS: DemoCase[] = [
   {
     key: "demo-1",
     title: "Демо 1",
-    tagline: "Критичные условия",
+    tagline: "Критические условия",
     accent: "red",
     result: demo1,
   },
@@ -192,7 +192,7 @@ export const DEMO_AUDITS: DemoCase[] = [
   {
     key: "demo-3",
     title: "Демо 3",
-    tagline: "Почти безопасно",
+    tagline: "Минимальные риски",
     accent: "green",
     result: demo3,
   },

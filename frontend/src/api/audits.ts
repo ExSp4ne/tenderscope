@@ -22,7 +22,19 @@ async function parseError(res: Response): Promise<string> {
     const data = (await res.json()) as { error?: string }
     if (data?.error) return data.error
   } catch {}
-  return `Ошибка запроса (${res.status})`
+  return `Сервер вернул ошибку (${res.status}). Попробуйте ещё раз.`
+}
+
+// Сетевые сбои и таймауты помечаем признаком transport: экраны показывают их
+// красным блоком ошибки, а не жёлтым предупреждением про недоступный ЕИС.
+type TransportError = Error & { transport?: boolean }
+
+function transportError(message: string): TransportError {
+  return Object.assign(new Error(message), { transport: true })
+}
+
+export function isTransportError(err: unknown): boolean {
+  return err instanceof Error && (err as TransportError).transport === true
 }
 
 async function request<T>(path: string, init: RequestInit = {}, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<T> {
@@ -33,17 +45,17 @@ async function request<T>(path: string, init: RequestInit = {}, timeoutMs = DEFA
     res = await fetch(`${API_BASE_URL}${path}`, { ...init, signal: controller.signal })
   } catch {
     window.clearTimeout(timer)
-    throw new Error(
+    throw transportError(
       controller.signal.aborted
-        ? "Сервер не отвечает. Попробуйте ещё раз."
-        : "Не удалось связаться с сервером. Проверьте подключение.",
+        ? "Сервер не ответил за отведённое время. Попробуйте ещё раз."
+        : "Не удалось связаться с сервером. Проверьте подключение к сети.",
     )
   }
   try {
     if (!res.ok) throw new Error(await parseError(res))
     return (await res.json()) as T
   } catch (err) {
-    if (controller.signal.aborted) throw new Error("Сервер не отвечает. Попробуйте ещё раз.")
+    if (controller.signal.aborted) throw transportError("Сервер не ответил за отведённое время. Попробуйте ещё раз.")
     throw err
   } finally {
     window.clearTimeout(timer)
@@ -161,7 +173,7 @@ export async function getPage(auditId: string, page: number): Promise<PageConten
     DEFAULT_TIMEOUT_MS,
   )
   const text = extractPageText(raw)
-  if (!text || !text.trim()) throw new Error("Текст страницы недоступен.")
+  if (!text || !text.trim()) throw new Error("Не удалось получить текст страницы.")
   const number = extractPageNumber(raw) ?? page
   return { page: number, text: text.trim() }
 }
@@ -184,7 +196,7 @@ function extractPageNumber(raw: unknown): number | undefined {
 
 // Скачивает PDF-отчёт как файл. Бросает понятную ошибку, если отчёт недоступен.
 export async function downloadAuditPdf(auditId: string, fileName: string): Promise<void> {
-  if (!auditId) throw new Error("PDF доступен только для проверок, выполненных на сервере.")
+  if (!auditId) throw new Error("Отчёт в PDF доступен только для проверок, выполненных на сервере.")
   const controller = new AbortController()
   const timer = window.setTimeout(() => controller.abort(), PDF_TIMEOUT_MS)
   let res: Response
@@ -193,16 +205,16 @@ export async function downloadAuditPdf(auditId: string, fileName: string): Promi
       signal: controller.signal,
     })
   } catch {
-    throw new Error(
+    throw transportError(
       controller.signal.aborted
-        ? "Сервер не отвечает. Попробуйте ещё раз."
-        : "Не удалось связаться с сервером.",
+        ? "Сервер не ответил за отведённое время. Попробуйте ещё раз."
+        : "Не удалось связаться с сервером. Проверьте подключение к сети.",
     )
   } finally {
     window.clearTimeout(timer)
   }
   if (!res.ok) {
-    if (res.status === 404) throw new Error("PDF-отчёт ещё не сформирован для этой проверки.")
+    if (res.status === 404) throw new Error("Отчёт в PDF ещё не готов. Попробуйте повторить через минуту.")
     throw new Error(await parseError(res))
   }
   const blob = await res.blob()
